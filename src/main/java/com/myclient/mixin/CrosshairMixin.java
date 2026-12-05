@@ -26,12 +26,10 @@ public class CrosshairMixin {
             return;
         }
 
-        // Точный центр экрана, совпадающий с лучом прицеливания Minecraft (убирает сдвиг на 1-2 пикселя!)
         int cx = (mc.getWindow().getScaledWidth() - 1) / 2;
         int cy = (mc.getWindow().getScaledHeight() - 1) / 2;
         CrosshairManager.drawCrosshair(context, cx, cy);
 
-        // Сохраняем ванильный индикатор перезарядки атаки под прицелом
         if (mc.player != null && mc.options.getAttackIndicator().getValue() == AttackIndicator.CROSSHAIR) {
             float progress = mc.player.getAttackCooldownProgress(0.0f);
             boolean readyTarget = false;

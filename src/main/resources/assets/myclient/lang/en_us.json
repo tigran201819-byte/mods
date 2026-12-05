@@ -2,7 +2,8 @@
   "category.myclient": "MyClient",
   "key.myclient.menu": "MyClient Menu",
   "key.myclient.crosshair": "Crosshair Editor",
-  "key.myclient.zoom": "Zoom",
+  "key.myclient.zoom": "Smooth Zoom",
   "key.myclient.fullbright": "Fullbright",
+  "key.myclient.dynlight": "Toggle Torch Light",
   "key.myclient.mods": "Installed Mods"
 }

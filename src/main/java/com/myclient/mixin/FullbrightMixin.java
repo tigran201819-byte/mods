@@ -10,10 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Настоящий мгновенный Fullbright без пересборки чанков и без потери FPS.
- * Заполняет 16x16 карту освещения максимальной яркостью прямо перед загрузкой в GPU.
- */
 @Mixin(LightmapTextureManager.class)
 public class FullbrightMixin {
     @Shadow @Final private NativeImage image;

@@ -1,5 +1,7 @@
 package com.myclient;
 
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
@@ -15,19 +17,16 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkSectionPos;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
 /**
- * Оптимизированный движок динамического света в стиле LambDynamicLights.
- * Обновляет только реально затронутые 16x16x16 секции чанков и использует квадрат дистанции без лишних аллокаций.
+ * Исправленный и оптимизированный движок динамического света (как LambDynamicLights).
+ * Использует scheduleBlockRenders(sx, sy, sz) (3 аргумента = координаты секций чанков!),
+ * поэтому блоки, пол и стены пещеры вокруг факела реально светятся, без лишней нагрузки на FPS.
  */
 public class DynamicLightManager {
-    private static final double MAX_RADIUS = 10.5;
+    private static final int MAX_SOURCES = 10;
+    private static final double MAX_RADIUS = 13.0;
     private static final double MAX_RADIUS_SQ = MAX_RADIUS * MAX_RADIUS;
-    private static final int SECTION_UPDATE_RADIUS = 11;
+    private static final int UPDATE_RADIUS_BLOCKS = 13;
 
     public static volatile boolean hasActiveLights = false;
     private static volatile double[] lightX = new double[0];
@@ -35,12 +34,21 @@ public class DynamicLightManager {
     private static volatile double[] lightZ = new double[0];
     private static volatile int[] lightLevel = new int[0];
 
-    private static final Set<Long> lastLitSections = new HashSet<>();
+    private static final LongOpenHashSet lastLitSections = new LongOpenHashSet(32);
+    private static final LongOpenHashSet currentLitSections = new LongOpenHashSet(32);
+
     private static double lastPlayerX = Double.NaN;
     private static double lastPlayerY = Double.NaN;
     private static double lastPlayerZ = Double.NaN;
     private static int lastPlayerLight = -1;
+    private static int lastSourceCount = 0;
     private static int tickCounter = 0;
+
+    // Буферы без аллокаций каждый тик
+    private static final double[] tmpX = new double[MAX_SOURCES];
+    private static final double[] tmpY = new double[MAX_SOURCES];
+    private static final double[] tmpZ = new double[MAX_SOURCES];
+    private static final int[] tmpL = new int[MAX_SOURCES];
 
     public static void reset() {
         hasActiveLights = false;
@@ -49,8 +57,10 @@ public class DynamicLightManager {
         lightZ = new double[0];
         lightLevel = new int[0];
         lastLitSections.clear();
+        currentLitSections.clear();
         lastPlayerX = Double.NaN;
         lastPlayerLight = -1;
+        lastSourceCount = 0;
     }
 
     public static void tick(MinecraftClient client) {
@@ -67,38 +77,35 @@ public class DynamicLightManager {
         }
 
         tickCounter++;
-        // Обновляем список источников каждые 2 тика (10 раз в секунду) — плавно и не сажает FPS
+        // Проверяем каждые 2 тика (10 раз/сек) — плавно и минимальная нагрузка на CPU
         if ((tickCounter & 1) != 0) return;
 
         PlayerEntity player = client.player;
-        boolean submerged = player.isSubmergedInWater();
-        int playerLight = getEntityLightLevel(player, submerged);
+        int playerLight = getEntityLightLevel(player, player.isSubmergedInWater());
 
-        List<Double> xs = new ArrayList<>(8);
-        List<Double> ys = new ArrayList<>(8);
-        List<Double> zs = new ArrayList<>(8);
-        List<Integer> lvls = new ArrayList<>(8);
-
+        int count = 0;
         if (playerLight > 0) {
-            xs.add(player.getX());
-            ys.add(player.getEyeY() - 0.25);
-            zs.add(player.getZ());
-            lvls.add(playerLight);
+            tmpX[count] = player.getX();
+            tmpY[count] = player.getEyeY() - 0.2;
+            tmpZ[count] = player.getZ();
+            tmpL[count] = playerLight;
+            count++;
         }
 
-        // Также ловим свет от выброшенных факелов, других игроков и горящих мобов рядом (радиус 18 блоков)
-        Box searchBox = player.getBoundingBox().expand(18.0);
+        // Свет от выброшенных факелов, других игроков и горящих мобов рядом
+        Box searchBox = player.getBoundingBox().expand(16.0);
         for (Entity entity : client.world.getOtherEntities(player, searchBox)) {
+            if (count >= MAX_SOURCES) break;
             int lvl = getEntityLightLevel(entity, entity.isSubmergedInWater());
-            if (lvl > 0 && xs.size() < 12) {
-                xs.add(entity.getX());
-                ys.add(entity.getY() + entity.getHeight() * 0.5);
-                zs.add(entity.getZ());
-                lvls.add(lvl);
+            if (lvl > 0) {
+                tmpX[count] = entity.getX();
+                tmpY[count] = entity.getY() + entity.getHeight() * 0.5;
+                tmpZ[count] = entity.getZ();
+                tmpL[count] = lvl;
+                count++;
             }
         }
 
-        int count = xs.size();
         if (count == 0) {
             if (hasActiveLights || !lastLitSections.isEmpty()) {
                 clearAndRefresh(client);
@@ -110,12 +117,10 @@ public class DynamicLightManager {
         double[] ny = new double[count];
         double[] nz = new double[count];
         int[] nl = new int[count];
-        for (int i = 0; i < count; i++) {
-            nx[i] = xs.get(i);
-            ny[i] = ys.get(i);
-            nz[i] = zs.get(i);
-            nl[i] = lvls.get(i);
-        }
+        System.arraycopy(tmpX, 0, nx, 0, count);
+        System.arraycopy(tmpY, 0, ny, 0, count);
+        System.arraycopy(tmpZ, 0, nz, 0, count);
+        System.arraycopy(tmpL, 0, nl, 0, count);
 
         lightX = nx;
         lightY = ny;
@@ -123,56 +128,71 @@ public class DynamicLightManager {
         lightLevel = nl;
         hasActiveLights = true;
 
-        // Проверяем, сдвинулся ли игрок или поменялся ли свет (порог 0.45 блока — меньше пересборок чанков)
+        // Пересобираем чанки только если игрок сдвинулся >= 0.5 блока или сменил факел
         double dx = player.getX() - lastPlayerX;
         double dy = player.getY() - lastPlayerY;
         double dz = player.getZ() - lastPlayerZ;
-        boolean movedEnough = Double.isNaN(lastPlayerX)
-            || (dx * dx + dy * dy + dz * dz) >= 0.20
+        boolean needRebuild = Double.isNaN(lastPlayerX)
+            || (dx * dx + dy * dy + dz * dz) >= 0.25
             || playerLight != lastPlayerLight
-            || count > 1;
+            || count != lastSourceCount
+            || (count > 1 && (tickCounter % 6 == 0));
 
-        if (!movedEnough) return;
+        if (!needRebuild) return;
 
         lastPlayerX = player.getX();
         lastPlayerY = player.getY();
         lastPlayerZ = player.getZ();
         lastPlayerLight = playerLight;
+        lastSourceCount = count;
 
-        Set<Long> newLitSections = new HashSet<>(16);
+        currentLitSections.clear();
         for (int i = 0; i < count; i++) {
             int bx = (int) Math.floor(nx[i]);
             int by = (int) Math.floor(ny[i]);
             int bz = (int) Math.floor(nz[i]);
 
-            int minSx = ChunkSectionPos.getSectionCoord(bx - SECTION_UPDATE_RADIUS);
-            int maxSx = ChunkSectionPos.getSectionCoord(bx + SECTION_UPDATE_RADIUS);
-            int minSy = ChunkSectionPos.getSectionCoord(by - SECTION_UPDATE_RADIUS);
-            int maxSy = ChunkSectionPos.getSectionCoord(by + SECTION_UPDATE_RADIUS);
-            int minSz = ChunkSectionPos.getSectionCoord(bz - SECTION_UPDATE_RADIUS);
-            int maxSz = ChunkSectionPos.getSectionCoord(bz + SECTION_UPDATE_RADIUS);
+            int minSx = ChunkSectionPos.getSectionCoord(bx - UPDATE_RADIUS_BLOCKS);
+            int maxSx = ChunkSectionPos.getSectionCoord(bx + UPDATE_RADIUS_BLOCKS);
+            int minSy = ChunkSectionPos.getSectionCoord(by - UPDATE_RADIUS_BLOCKS);
+            int maxSy = ChunkSectionPos.getSectionCoord(by + UPDATE_RADIUS_BLOCKS);
+            int minSz = ChunkSectionPos.getSectionCoord(bz - UPDATE_RADIUS_BLOCKS);
+            int maxSz = ChunkSectionPos.getSectionCoord(bz + UPDATE_RADIUS_BLOCKS);
 
             for (int sx = minSx; sx <= maxSx; sx++) {
                 for (int sy = minSy; sy <= maxSy; sy++) {
                     for (int sz = minSz; sz <= maxSz; sz++) {
-                        newLitSections.add(ChunkSectionPos.asLong(sx, sy, sz));
+                        currentLitSections.add(ChunkSectionPos.asLong(sx, sy, sz));
                     }
                 }
             }
         }
 
-        // Обновляем только затронутые секции чанков (координаты секций >> 4!)
-        Set<Long> toUpdate = new HashSet<>(newLitSections);
-        toUpdate.addAll(lastLitSections);
-        for (long packed : toUpdate) {
-            int sx = ChunkSectionPos.unpackX(packed);
-            int sy = ChunkSectionPos.unpackY(packed);
-            int sz = ChunkSectionPos.unpackZ(packed);
-            client.worldRenderer.scheduleBlockRenders(sx, sy, sz, sx, sy, sz);
+        // ВАЖНО: scheduleBlockRenders(sx, sy, sz) с 3 аргументами принимает именно координаты секций!
+        LongIterator it = currentLitSections.iterator();
+        while (it.hasNext()) {
+            long packed = it.nextLong();
+            client.worldRenderer.scheduleBlockRenders(
+                ChunkSectionPos.unpackX(packed),
+                ChunkSectionPos.unpackY(packed),
+                ChunkSectionPos.unpackZ(packed)
+            );
+        }
+
+        LongIterator oldIt = lastLitSections.iterator();
+        while (oldIt.hasNext()) {
+            long packed = oldIt.nextLong();
+            if (!currentLitSections.contains(packed)) {
+                client.worldRenderer.scheduleBlockRenders(
+                    ChunkSectionPos.unpackX(packed),
+                    ChunkSectionPos.unpackY(packed),
+                    ChunkSectionPos.unpackZ(packed)
+                );
+            }
         }
 
         lastLitSections.clear();
-        lastLitSections.addAll(newLitSections);
+        lastLitSections.addAll(currentLitSections);
     }
 
     private static void clearAndRefresh(MinecraftClient client) {
@@ -183,14 +203,19 @@ public class DynamicLightManager {
         lightLevel = new int[0];
         lastPlayerX = Double.NaN;
         lastPlayerLight = -1;
+        lastSourceCount = 0;
 
-        for (long packed : lastLitSections) {
-            int sx = ChunkSectionPos.unpackX(packed);
-            int sy = ChunkSectionPos.unpackY(packed);
-            int sz = ChunkSectionPos.unpackZ(packed);
-            client.worldRenderer.scheduleBlockRenders(sx, sy, sz, sx, sy, sz);
+        LongIterator it = lastLitSections.iterator();
+        while (it.hasNext()) {
+            long packed = it.nextLong();
+            client.worldRenderer.scheduleBlockRenders(
+                ChunkSectionPos.unpackX(packed),
+                ChunkSectionPos.unpackY(packed),
+                ChunkSectionPos.unpackZ(packed)
+            );
         }
         lastLitSections.clear();
+        currentLitSections.clear();
     }
 
     public static int getDynamicLightAt(BlockPos pos) {
@@ -214,9 +239,9 @@ public class DynamicLightManager {
             double distSq = dx * dx + dy * dy + dz * dz;
             if (distSq >= MAX_RADIUS_SQ) continue;
 
-            double dist = Math.sqrt(distSq);
-            double factor = 1.0 - (dist / MAX_RADIUS);
-            int level = (int) Math.round(factor * lvls[i]);
+            // Реалистичное затухание как у настоящего поставленного факела (15 -> 14 -> ... -> 0)
+            int distInt = (int) Math.sqrt(distSq);
+            int level = lvls[i] - distInt;
             if (level > maxLight) {
                 maxLight = level;
                 if (maxLight >= 15) return 15;
@@ -249,7 +274,6 @@ public class DynamicLightManager {
         if (stack == null || stack.isEmpty()) return 0;
         Item item = stack.getItem();
 
-        // Светят даже под водой
         if (item == Items.GLOWSTONE
                 || item == Items.SEA_LANTERN
                 || item == Items.SHROOMLIGHT
@@ -266,7 +290,6 @@ public class DynamicLightManager {
             return 10;
         }
 
-        // Огненные источники (не светят под водой)
         if (!submerged) {
             if (item == Items.TORCH
                     || item == Items.LANTERN

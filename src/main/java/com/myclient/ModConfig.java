@@ -14,6 +14,7 @@ public class ModConfig {
 
     public boolean customCrosshair = true;
     public boolean useImageCrosshair = false;
+    public String selectedPhotoName = "";
     public int crosshairSize = 5;
     public int crosshairThickness = 1;
     public int crosshairGap = 2;
@@ -30,6 +31,8 @@ public class ModConfig {
     public boolean fullbright = false;
     public boolean autoSprint = true;
     public boolean zoomEnabled = true;
+    public boolean smoothZoomCamera = true;
+    public boolean fpsBoost = true;
 
     public static final int[] COLORS = {
         0xFF00FF66, // Зелёный CS

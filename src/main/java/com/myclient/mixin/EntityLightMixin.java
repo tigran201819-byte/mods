@@ -10,9 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Освещает мобов, игроков и предметы рядом с факелом каждый кадр без пересборки чанков.
- */
 @Mixin(EntityRenderDispatcher.class)
 public class EntityLightMixin {
     @Inject(method = "getLight", at = @At("RETURN"), cancellable = true)

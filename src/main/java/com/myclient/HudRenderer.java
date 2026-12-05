@@ -1,6 +1,7 @@
 package com.myclient;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.datafixers.util.Pair;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -9,6 +10,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.FoodComponent;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -27,10 +30,16 @@ public class HudRenderer {
     private static final Identifier GUI_ICONS = new Identifier("textures/gui/icons.png");
     private static final Identifier SATURATION_TEX = new Identifier("myclient", "textures/gui/saturation.png");
 
-    // Кэш названий модов и иконок блоков, чтобы не тратить FPS каждый кадр
+    // Кэши для нулевых лишних аллокаций на каждый кадр
     private static final Map<String, String> MOD_NAME_CACHE = new HashMap<>();
     private static Block cachedBlock = null;
     private static ItemStack cachedBlockIcon = ItemStack.EMPTY;
+    private static int cachedFps = -1;
+    private static String cachedFpsText = "FPS: 0";
+    private static int cachedX = Integer.MIN_VALUE;
+    private static int cachedY = Integer.MIN_VALUE;
+    private static int cachedZ = Integer.MIN_VALUE;
+    private static String cachedCoordsText = "XYZ: 0 0 0";
 
     public static void render(DrawContext ctx, float tickDelta) {
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -40,31 +49,52 @@ public class HudRenderer {
         int w = mc.getWindow().getScaledWidth();
         int h = mc.getWindow().getScaledHeight();
 
-        // 1. FPS + координаты в стиле CS (слева сверху, без F3)
+        // 1. FPS + координаты в стиле CS (кэшируем строки, чтобы не тратить FPS)
         if (cfg.fpsCounter) {
             int fps = mc.getCurrentFps();
-            int fpsColor = fps >= 60 ? 0xFF4ADE80 : (fps >= 30 ? 0xFFFACC15 : 0xFFF87171);
-            String fpsText = "FPS: " + fps;
-            String coords = "XYZ: " + (int) mc.player.getX() + " " + (int) mc.player.getY() + " " + (int) mc.player.getZ();
+            if (fps != cachedFps) {
+                cachedFps = fps;
+                cachedFpsText = "FPS: " + fps;
+            }
+            int px = (int) mc.player.getX();
+            int py = (int) mc.player.getY();
+            int pz = (int) mc.player.getZ();
+            if (px != cachedX || py != cachedY || pz != cachedZ) {
+                cachedX = px;
+                cachedY = py;
+                cachedZ = pz;
+                cachedCoordsText = "XYZ: " + px + " " + py + " " + pz;
+            }
 
-            int boxW = Math.max(mc.textRenderer.getWidth(fpsText), mc.textRenderer.getWidth(coords)) + 12;
+            int fpsColor = fps >= 60 ? 0xFF4ADE80 : (fps >= 30 ? 0xFFFACC15 : 0xFFF87171);
+            int boxW = Math.max(mc.textRenderer.getWidth(cachedFpsText), mc.textRenderer.getWidth(cachedCoordsText)) + 12;
             ctx.fill(6, 6, 6 + boxW, 31, 0xCC09090B);
             ctx.drawBorder(6, 6, boxW, 25, 0xFF27272A);
-            ctx.drawText(mc.textRenderer, fpsText, 12, 10, fpsColor, true);
-            ctx.drawText(mc.textRenderer, coords, 12, 20, 0xFFD4D4D8, true);
+            ctx.drawText(mc.textRenderer, cachedFpsText, 12, 10, fpsColor, true);
+            ctx.drawText(mc.textRenderer, cachedCoordsText, 12, 20, 0xFFD4D4D8, true);
         }
 
-        // 2. Jade — блок + нужный инструмент с иконкой / моб с настоящими сердцами (без слова Minecraft)
+        // 2. Jade — блок + нужный инструмент / моб с настоящими сердцами (без слова Minecraft)
         if (cfg.jadeHud && mc.crosshairTarget != null) {
             renderJade(ctx, mc, w);
         }
 
-        // 3. AppleSkin — только золотая обводка сытости + мигающая еда и сердца (без текста и палок!)
+        // 3. AppleSkin — правильная золотая обводка сытости + мигание еды, сердец и золотых доп. сердец от яблок
         if (cfg.appleSkinHud && mc.interactionManager != null && mc.interactionManager.hasStatusBars()) {
             renderAppleSkin(ctx, mc, w, h);
         }
 
-        // 4. HUD брони и прочности (справа снизу)
+        // 4. Индикатор кратности зума при активном зуме
+        if (ZoomManager.isZoomHeld()) {
+            String zTxt = String.format("Zoom: %.1fx (колёсико)", ZoomManager.getCurrentZoomLevel());
+            int zw = mc.textRenderer.getWidth(zTxt);
+            int zx = (w - zw) / 2;
+            int zy = h - 64;
+            ctx.fill(zx - 5, zy - 2, zx + zw + 5, zy + 10, 0xBB09090B);
+            ctx.drawText(mc.textRenderer, zTxt, zx, zy, 0xFFE4E4E7, true);
+        }
+
+        // 5. HUD брони и прочности (справа снизу)
         if (cfg.armorHud) {
             int yPos = h - 22;
             for (ItemStack armor : mc.player.getArmorItems()) {
@@ -124,7 +154,6 @@ public class HudRenderer {
                 }
             }
 
-            // Показываем название мода ТОЛЬКО для сторонних модов (слово Minecraft скрыто!)
             Identifier id = Registries.BLOCK.getId(block);
             String modName = "minecraft".equals(id.getNamespace()) ? null : getModName(id.getNamespace());
 
@@ -154,7 +183,6 @@ public class HudRenderer {
 
             int toolTextX = x + padLeft;
             if (hasToolIcon) {
-                // Мини-иконка нужного инструмента прямо рядом с его названием
                 ctx.getMatrices().push();
                 ctx.getMatrices().translate(toolTextX, y + 14.5f, 0);
                 ctx.getMatrices().scale(0.65f, 0.65f, 1.0f);
@@ -212,17 +240,15 @@ public class HudRenderer {
                         int hx = x + 9 + col * 9;
                         int hy = heartsStartY + row * 10;
 
-                        // Пустой контур сердца
                         ctx.drawTexture(GUI_ICONS, hx, hy, 16, 0, 9, 9);
                         int heartHp = (i + 1) * 2;
                         if (hpRounded >= heartHp) {
-                            ctx.drawTexture(GUI_ICONS, hx, hy, 52, 0, 9, 9); // полное сердце
+                            ctx.drawTexture(GUI_ICONS, hx, hy, 52, 0, 9, 9);
                         } else if (hpRounded == heartHp - 1) {
-                            ctx.drawTexture(GUI_ICONS, hx, hy, 61, 0, 9, 9); // половинка сердца
+                            ctx.drawTexture(GUI_ICONS, hx, hy, 61, 0, 9, 9);
                         }
                     }
                 } else {
-                    // Для боссов и мобов с > 40 HP: иконка сердца + цифры
                     ctx.drawTexture(GUI_ICONS, x + 9, heartsStartY, 16, 0, 9, 9);
                     ctx.drawTexture(GUI_ICONS, x + 9, heartsStartY, 52, 0, 9, 9);
                     ctx.drawText(mc.textRenderer, compactHp, x + 21, heartsStartY + 1, 0xFFFFFFFF, true);
@@ -261,7 +287,7 @@ public class HudRenderer {
 
         RenderSystem.enableBlend();
 
-        // 1. Золотая обводка текущей сытости прямо поверх ножек еды (как в оригинальном AppleSkin)
+        // 1. Точная золотая обводка текущей сытости по силуэту ванильной ножки
         if (!ridingLiving) {
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             for (int i = 0; i < 10; i++) {
@@ -276,7 +302,7 @@ public class HudRenderer {
             }
         }
 
-        // 2. Еда в руке -> мигающие ножки голода, мигающая золотая сытость и мигающие сердца HP
+        // 2. Еда в руке -> мигающие ножки голода, золотая сытость, реген HP и доп. золотые сердца (золотое/чар. яблоко!)
         ItemStack held = mc.player.getMainHandStack();
         if (!held.isFood()) held = mc.player.getOffHandStack();
 
@@ -289,8 +315,22 @@ public class HudRenderer {
                 int newFood = Math.min(20, foodLevel + addFood);
                 float newSat = Math.min(newFood, sat + addSat);
 
+                // Проверяем эффекты еды (поглощение от золотого/чар. яблока, регенерация и т.д.)
+                float foodAbsorption = 0.0f;
+                float regenHeal = 0.0f;
+                for (Pair<StatusEffectInstance, Float> pair : food.getStatusEffects()) {
+                    StatusEffectInstance effect = pair.getFirst();
+                    if (effect == null) continue;
+                    if (effect.getEffectType() == StatusEffects.ABSORPTION) {
+                        foodAbsorption = Math.max(foodAbsorption, (effect.getAmplifier() + 1) * 4.0f);
+                    } else if (effect.getEffectType() == StatusEffects.REGENERATION) {
+                        int period = Math.max(1, 50 >> effect.getAmplifier());
+                        regenHeal += (float) effect.getDuration() / period;
+                    }
+                }
+
                 if (!ridingLiving) {
-                    // Мигающее восстановление голода (настоящие иконки ножек!)
+                    // Мигающее восстановление голода
                     RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, pulse);
                     for (int i = 0; i < 10; i++) {
                         int iconX = right - i * 8 - 9;
@@ -322,17 +362,25 @@ public class HudRenderer {
                     }
                 }
 
-                // 3. Мигающие сердца HP, если у игрока неполное здоровье и еда даст реген (food >= 18)
+                // 3. Мигающие красные сердца (лечение от сытости или регенерации яблока)
                 float hp = mc.player.getHealth();
                 float maxHp = mc.player.getMaxHealth();
-                if (hp < maxHp && newFood >= 18) {
+                int maxHearts = (int) Math.ceil(maxHp / 2.0f);
+                int healthRows = Math.max(1, (maxHearts + 9) / 10);
+                int rowHeight = Math.max(10 - (healthRows - 2), 3);
+                if (healthRows <= 2) rowHeight = 10;
+
+                float naturalHeal = 0.0f;
+                if (newFood >= 18) {
                     float healFromSat = newFood >= 20 ? (newSat / 6.0f) : 0.0f;
                     float healFromFood = Math.max(0.0f, (newFood - 17) * 0.65f);
-                    float potentialHp = Math.min(maxHp, hp + Math.max(1.0f, healFromSat + healFromFood));
+                    naturalHeal = Math.max(1.0f, healFromSat + healFromFood);
+                }
 
+                if (hp < maxHp && (naturalHeal > 0f || regenHeal > 0f)) {
+                    float potentialHp = Math.min(maxHp, hp + naturalHeal + regenHeal);
                     int curHpInt = (int) Math.ceil(hp);
                     int targetHpInt = (int) Math.ceil(potentialHp);
-                    int maxHearts = (int) Math.ceil(maxHp / 2.0f);
 
                     RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, pulse);
                     for (int i = 0; i < maxHearts; i++) {
@@ -343,12 +391,43 @@ public class HudRenderer {
                         int row = i / 10;
                         int col = i % 10;
                         int hx = left + col * 8;
-                        int hy = top - row * 10;
+                        int hy = top - row * rowHeight;
 
                         if (targetHpInt >= slotFull) {
                             ctx.drawTexture(GUI_ICONS, hx, hy, 52, 0, 9, 9);
                         } else if (targetHpInt == slotHalf + 1) {
                             ctx.drawTexture(GUI_ICONS, hx, hy, 61, 0, 9, 9);
+                        }
+                    }
+                }
+
+                // 4. Мигающие ЗОЛОТЫЕ доп. сердца (Absorption) от золотого яблока (2 сердца) и чар. яблока (8 сердец)!
+                float curAbs = mc.player.getAbsorptionAmount();
+                if (foodAbsorption > curAbs) {
+                    int totalAbsHearts = (int) Math.ceil(foodAbsorption / 2.0f);
+                    int curAbsInt = (int) Math.ceil(curAbs);
+                    int targetAbsInt = (int) Math.ceil(foodAbsorption);
+
+                    // Если у игрока уже надеты доспехи (есть полоска брони), в ванили доп. сердца рисуются прямо над сердцами здоровья
+                    int absBaseY = top - healthRows * rowHeight;
+
+                    RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, pulse);
+                    for (int i = 0; i < totalAbsHearts; i++) {
+                        int slotFull = (i + 1) * 2;
+                        int slotHalf = i * 2;
+                        if (curAbsInt >= slotFull) continue;
+
+                        int row = i / 10;
+                        int col = i % 10;
+                        int hx = left + col * 8;
+                        int hy = absBaseY - row * rowHeight;
+
+                        // Контур сердца + золотое сердце (160,0 — полное, 169,0 — половина)
+                        ctx.drawTexture(GUI_ICONS, hx, hy, 16, 0, 9, 9);
+                        if (targetAbsInt >= slotFull) {
+                            ctx.drawTexture(GUI_ICONS, hx, hy, 160, 0, 9, 9);
+                        } else if (targetAbsInt == slotHalf + 1) {
+                            ctx.drawTexture(GUI_ICONS, hx, hy, 169, 0, 9, 9);
                         }
                     }
                 }
@@ -363,7 +442,7 @@ public class HudRenderer {
 
     private static ToolInfo getRequiredTool(BlockState state) {
         String tierPrefix = "";
-        int tier = 0; // 0=дерево/любой, 1=камень, 2=железо, 3=алмаз
+        int tier = 0;
         if (state.isIn(BlockTags.NEEDS_DIAMOND_TOOL)) {
             tierPrefix = "Алмазн. ";
             tier = 3;

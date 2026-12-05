@@ -20,10 +20,8 @@ public class DarkThemeMixin {
     private void onRenderBackground(DrawContext context, CallbackInfo ci) {
         if (!ModConfig.INSTANCE.darkTheme) return;
         if (this.client != null && this.client.world != null) {
-            // Глубокий тёмный фон в паузе, инвентаре, сундуках и настройках внутри мира
-            context.fillGradient(0, 0, this.width, this.height, 0xCC060609, 0xDF0A0A0F);
+            context.fillGradient(0, 0, this.width, this.height, 0xD2060609, 0xE60A0A0F);
         } else {
-            // Чистый тёмный фон вместо земли в главном меню/настройках/мирах
             context.fill(0, 0, this.width, this.height, 0xFF0A0A0D);
         }
         ci.cancel();

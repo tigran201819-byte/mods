@@ -6,7 +6,6 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
@@ -20,26 +19,8 @@ public class MyClientMod implements ClientModInitializer {
     public static KeyBinding openCrosshairKey;
     public static KeyBinding zoomKey;
     public static KeyBinding fullbrightKey;
+    public static KeyBinding dynLightKey;
     public static KeyBinding modsListKey;
-
-    public static boolean isZoomHeld() {
-        if (!ModConfig.INSTANCE.zoomEnabled || zoomKey == null) return false;
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.currentScreen != null || mc.getWindow() == null) return false;
-
-        // Проверяем реальное нажатие клавиши напрямую через GLFW —
-        // так зум на C работает даже в креативе (не ломается из-за конфликта с Save Hotbar!)
-        InputUtil.Key bound = KeyBindingHelper.getBoundKeyOf(zoomKey);
-        if (bound == null || bound == InputUtil.UNKNOWN_KEY) return false;
-
-        long handle = mc.getWindow().getHandle();
-        if (bound.getCategory() == InputUtil.Type.KEYSYM) {
-            return InputUtil.isKeyPressed(handle, bound.getCode());
-        } else if (bound.getCategory() == InputUtil.Type.MOUSE) {
-            return GLFW.glfwGetMouseButton(handle, bound.getCode()) == GLFW.GLFW_PRESS;
-        }
-        return zoomKey.isPressed();
-    }
 
     @Override
     public void onInitializeClient() {
@@ -57,6 +38,9 @@ public class MyClientMod implements ClientModInitializer {
         ));
         fullbrightKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.myclient.fullbright", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, "category.myclient"
+        ));
+        dynLightKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+            "key.myclient.dynlight", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "category.myclient"
         ));
         modsListKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.myclient.mods", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_M, "category.myclient"
@@ -94,6 +78,7 @@ public class MyClientMod implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.world == null) {
                 DynamicLightManager.reset();
+                ZoomManager.reset();
                 return;
             }
 
@@ -111,6 +96,11 @@ public class MyClientMod implements ClientModInitializer {
 
             while (fullbrightKey.wasPressed()) {
                 ModConfig.INSTANCE.fullbright = !ModConfig.INSTANCE.fullbright;
+                ModConfig.save();
+            }
+
+            while (dynLightKey.wasPressed()) {
+                ModConfig.INSTANCE.dynamicLights = !ModConfig.INSTANCE.dynamicLights;
                 ModConfig.save();
             }
 
