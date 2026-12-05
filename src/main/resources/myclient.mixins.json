@@ -6,6 +6,8 @@
     "CrosshairMixin",
     "DarkThemeMixin",
     "DynamicLightMixin",
+    "EntityLightMixin",
+    "FullbrightMixin",
     "ZoomMixin"
   ],
   "injectors": {

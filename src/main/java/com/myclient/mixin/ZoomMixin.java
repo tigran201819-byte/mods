@@ -1,8 +1,6 @@
 package com.myclient.mixin;
 
-import com.myclient.ModConfig;
 import com.myclient.MyClientMod;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,14 +10,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(GameRenderer.class)
 public class ZoomMixin {
+    private static double currentMultiplier = 1.0;
+
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void onGetFov(Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Double> cir) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (ModConfig.INSTANCE.zoomEnabled
-                && mc.currentScreen == null
-                && MyClientMod.zoomKey != null
-                && MyClientMod.zoomKey.isPressed()) {
-            cir.setReturnValue(cir.getReturnValue() * 0.28);
+        double target = MyClientMod.isZoomHeld() ? 0.25 : 1.0;
+        currentMultiplier += (target - currentMultiplier) * 0.25;
+        if (Math.abs(currentMultiplier - 1.0) < 0.002 && target == 1.0) {
+            currentMultiplier = 1.0;
+            return;
         }
+        cir.setReturnValue(cir.getReturnValue() * currentMultiplier);
     }
 }

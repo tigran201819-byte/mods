@@ -18,6 +18,7 @@ public class ModConfig {
     public int crosshairThickness = 1;
     public int crosshairGap = 2;
     public boolean crosshairDot = true;
+    public boolean crosshairOutline = true;
     public int crosshairColorIndex = 0;
 
     public boolean fpsCounter = true;
@@ -31,16 +32,29 @@ public class ModConfig {
     public boolean zoomEnabled = true;
 
     public static final int[] COLORS = {
-        0xFF00FF66, // зелёный CS
-        0xFFFFFFFF, // белый
-        0xFF00E5FF, // голубой
-        0xFFFF3355, // красный
-        0xFFFFEA00, // жёлтый
-        0xFFFF77FF  // розовый
+        0xFF00FF66, // Зелёный CS
+        0xFFFFFFFF, // Белый
+        0xFF00E5FF, // Голубой
+        0xFFFF3355, // Красный
+        0xFFFFEA00, // Жёлтый
+        0xFFFF77FF  // Розовый
+    };
+
+    public static final String[] COLOR_NAMES = {
+        "Зелёный",
+        "Белый",
+        "Голубой",
+        "Красный",
+        "Жёлтый",
+        "Розовый"
     };
 
     public int getCrosshairColor() {
         return COLORS[Math.abs(crosshairColorIndex) % COLORS.length];
+    }
+
+    public String getCrosshairColorName() {
+        return COLOR_NAMES[Math.abs(crosshairColorIndex) % COLOR_NAMES.length];
     }
 
     public static void load() {

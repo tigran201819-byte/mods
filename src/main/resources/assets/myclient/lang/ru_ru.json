@@ -1,7 +1,8 @@
 {
   "category.myclient": "MyClient",
-  "key.myclient.menu": "Меню и редактор прицела",
-  "key.myclient.zoom": "Зум (как в OptiFine)",
-  "key.myclient.fullbright": "Fullbright (светло в темноте)",
+  "key.myclient.menu": "Меню MyClient",
+  "key.myclient.crosshair": "Редактор прицела",
+  "key.myclient.zoom": "Зум (приближение)",
+  "key.myclient.fullbright": "Fullbright (свет без факела)",
   "key.myclient.mods": "Список модов (Mod Menu)"
 }

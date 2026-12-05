@@ -6,23 +6,40 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
 import org.lwjgl.glfw.GLFW;
 
 public class MyClientMod implements ClientModInitializer {
     public static KeyBinding openMenuKey;
+    public static KeyBinding openCrosshairKey;
     public static KeyBinding zoomKey;
     public static KeyBinding fullbrightKey;
     public static KeyBinding modsListKey;
 
-    private BlockPos lastLightPos = null;
-    private boolean lastHeldLight = false;
+    public static boolean isZoomHeld() {
+        if (!ModConfig.INSTANCE.zoomEnabled || zoomKey == null) return false;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.currentScreen != null || mc.getWindow() == null) return false;
+
+        // Проверяем реальное нажатие клавиши напрямую через GLFW —
+        // так зум на C работает даже в креативе (не ломается из-за конфликта с Save Hotbar!)
+        InputUtil.Key bound = KeyBindingHelper.getBoundKeyOf(zoomKey);
+        if (bound == null || bound == InputUtil.UNKNOWN_KEY) return false;
+
+        long handle = mc.getWindow().getHandle();
+        if (bound.getCategory() == InputUtil.Type.KEYSYM) {
+            return InputUtil.isKeyPressed(handle, bound.getCode());
+        } else if (bound.getCategory() == InputUtil.Type.MOUSE) {
+            return GLFW.glfwGetMouseButton(handle, bound.getCode()) == GLFW.GLFW_PRESS;
+        }
+        return zoomKey.isPressed();
+    }
 
     @Override
     public void onInitializeClient() {
@@ -31,6 +48,9 @@ public class MyClientMod implements ClientModInitializer {
 
         openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.myclient.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "category.myclient"
+        ));
+        openCrosshairKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+            "key.myclient.crosshair", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, "category.myclient"
         ));
         zoomKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.myclient.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "category.myclient"
@@ -44,7 +64,7 @@ public class MyClientMod implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register(HudRenderer::render);
 
-        // Кнопка прямо в меню паузы (ESC)
+        // Кнопка "MyClient — Функции" прямо в меню паузы ESC
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof GameMenuScreen) {
                 int maxY = 0;
@@ -65,7 +85,7 @@ public class MyClientMod implements ClientModInitializer {
 
                 Screens.getButtons(screen).add(
                     ButtonWidget.builder(Text.literal("MyClient — Функции"), btn -> {
-                        client.setScreen(new CrosshairEditorScreen(screen));
+                        client.setScreen(new MyClientMenuScreen(screen));
                     }).dimensions(btnX, btnY, btnW, 20).build()
                 );
             }
@@ -73,12 +93,15 @@ public class MyClientMod implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.world == null) {
-                lastLightPos = null;
-                lastHeldLight = false;
+                DynamicLightManager.reset();
                 return;
             }
 
             while (openMenuKey.wasPressed()) {
+                client.setScreen(new MyClientMenuScreen(client.currentScreen));
+            }
+
+            while (openCrosshairKey.wasPressed()) {
                 client.setScreen(new CrosshairEditorScreen(client.currentScreen));
             }
 
@@ -89,28 +112,13 @@ public class MyClientMod implements ClientModInitializer {
             while (fullbrightKey.wasPressed()) {
                 ModConfig.INSTANCE.fullbright = !ModConfig.INSTANCE.fullbright;
                 ModConfig.save();
-                if (client.worldRenderer != null) {
-                    client.worldRenderer.reload();
-                }
             }
 
             if (ModConfig.INSTANCE.autoSprint && client.options.forwardKey.isPressed() && !client.player.isSneaking()) {
                 client.player.setSprinting(true);
             }
 
-            if (ModConfig.INSTANCE.dynamicLights) {
-                boolean holdingLight = DynamicLightHelper.getHeldLightLevel(client.player) > 0;
-                BlockPos currentPos = client.player.getBlockPos();
-                if ((holdingLight || lastHeldLight) && (!currentPos.equals(lastLightPos) || holdingLight != lastHeldLight)) {
-                    int r = 16;
-                    client.worldRenderer.scheduleBlockRenders(
-                        currentPos.getX() - r, currentPos.getY() - r, currentPos.getZ() - r,
-                        currentPos.getX() + r, currentPos.getY() + r, currentPos.getZ() + r
-                    );
-                    lastLightPos = currentPos;
-                    lastHeldLight = holdingLight;
-                }
-            }
+            DynamicLightManager.tick(client);
         });
     }
 }

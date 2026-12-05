@@ -3,7 +3,7 @@
   "id": "myclient",
   "version": "${version}",
   "name": "MyClient Utility",
-  "description": "Прицелы (редактор + PNG), FPS как в CS, Jade с иконками и HP, AppleSkin на шкале голода, встроенный Mod Menu, свет факела в руке, чёрная тема, зум, Fullbright, авто-спринт и HUD брони.",
+  "description": "Прицелы (отдельный редактор + PNG), FPS как в CS, Jade с инструментами и сердцами, AppleSkin с золотой обводкой и миганием еды/сердец, динамический свет факела, Fullbright, чёрная тема, плавный зум и Mod Menu.",
   "environment": "client",
   "entrypoints": {
     "client": [

@@ -1,20 +1,37 @@
 package com.myclient;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.FoodComponent;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class HudRenderer {
+    private static final Identifier GUI_ICONS = new Identifier("textures/gui/icons.png");
+    private static final Identifier SATURATION_TEX = new Identifier("myclient", "textures/gui/saturation.png");
+
+    // Кэш названий модов и иконок блоков, чтобы не тратить FPS каждый кадр
+    private static final Map<String, String> MOD_NAME_CACHE = new HashMap<>();
+    private static Block cachedBlock = null;
+    private static ItemStack cachedBlockIcon = ItemStack.EMPTY;
+
     public static void render(DrawContext ctx, float tickDelta) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.world == null || mc.options.debugEnabled || mc.options.hudHidden) return;
@@ -28,8 +45,7 @@ public class HudRenderer {
             int fps = mc.getCurrentFps();
             int fpsColor = fps >= 60 ? 0xFF4ADE80 : (fps >= 30 ? 0xFFFACC15 : 0xFFF87171);
             String fpsText = "FPS: " + fps;
-            String coords = String.format("XYZ: %d %d %d",
-                (int) mc.player.getX(), (int) mc.player.getY(), (int) mc.player.getZ());
+            String coords = "XYZ: " + (int) mc.player.getX() + " " + (int) mc.player.getY() + " " + (int) mc.player.getZ();
 
             int boxW = Math.max(mc.textRenderer.getWidth(fpsText), mc.textRenderer.getWidth(coords)) + 12;
             ctx.fill(6, 6, 6 + boxW, 31, 0xCC09090B);
@@ -38,13 +54,13 @@ public class HudRenderer {
             ctx.drawText(mc.textRenderer, coords, 12, 20, 0xFFD4D4D8, true);
         }
 
-        // 2. Jade — иконка блока + название + статус добычи + мод / полоска HP моба
+        // 2. Jade — блок + нужный инструмент с иконкой / моб с настоящими сердцами (без слова Minecraft)
         if (cfg.jadeHud && mc.crosshairTarget != null) {
             renderJade(ctx, mc, w);
         }
 
-        // 3. AppleSkin — золотая обводка сытости на шкале голода + предпросмотр еды в руке
-        if (cfg.appleSkinHud && !mc.player.isCreative() && !mc.player.isSpectator()) {
+        // 3. AppleSkin — только золотая обводка сытости + мигающая еда и сердца (без текста и палок!)
+        if (cfg.appleSkinHud && mc.interactionManager != null && mc.interactionManager.hasStatusBars()) {
             renderAppleSkin(ctx, mc, w, h);
         }
 
@@ -74,143 +90,343 @@ public class HudRenderer {
             BlockState state = mc.world.getBlockState(bhr.getBlockPos());
             if (state.isAir()) return;
 
-            String title = state.getBlock().getName().getString();
-            boolean canHarvest = !state.isToolRequired() || mc.player.getMainHandStack().isSuitableFor(state);
-            String harvestText = canHarvest ? "✔ Можно добыть" : "✖ Нужен инструмент";
-            int harvestColor = canHarvest ? 0xFF4ADE80 : 0xFFF87171;
+            Block block = state.getBlock();
+            if (block != cachedBlock) {
+                cachedBlock = block;
+                cachedBlockIcon = new ItemStack(block);
+            }
 
-            Identifier id = Registries.BLOCK.getId(state.getBlock());
-            String modName = getModName(id.getNamespace());
+            String title = block.getName().getString();
+            float hardness = state.getHardness(mc.world, bhr.getBlockPos());
 
-            ItemStack icon = new ItemStack(state.getBlock());
-            boolean hasIcon = !icon.isEmpty();
+            String toolLine;
+            int toolColor;
+            ItemStack toolIcon = ItemStack.EMPTY;
 
-            int textW = Math.max(
-                mc.textRenderer.getWidth(title),
-                Math.max(mc.textRenderer.getWidth(harvestText), mc.textRenderer.getWidth(modName))
-            );
-            int padLeft = hasIcon ? 26 : 8;
+            if (hardness < 0.0f) {
+                toolLine = "✖ Неразрушимо";
+                toolColor = 0xFFF87171;
+            } else {
+                ToolInfo info = getRequiredTool(state);
+                boolean canHarvest = !state.isToolRequired() || mc.player.getMainHandStack().isSuitableFor(state);
+                toolIcon = info.icon;
+                if (info.name != null) {
+                    if (canHarvest) {
+                        toolLine = "✔ " + info.name;
+                        toolColor = 0xFF4ADE80;
+                    } else {
+                        toolLine = "✖ Нужен: " + info.name;
+                        toolColor = 0xFFF87171;
+                    }
+                } else {
+                    toolLine = canHarvest ? "✔ Ломается рукой" : "✖ Нужен инструмент";
+                    toolColor = canHarvest ? 0xFF4ADE80 : 0xFFF87171;
+                }
+            }
+
+            // Показываем название мода ТОЛЬКО для сторонних модов (слово Minecraft скрыто!)
+            Identifier id = Registries.BLOCK.getId(block);
+            String modName = "minecraft".equals(id.getNamespace()) ? null : getModName(id.getNamespace());
+
+            boolean hasBlockIcon = !cachedBlockIcon.isEmpty();
+            boolean hasToolIcon = !toolIcon.isEmpty();
+
+            int padLeft = hasBlockIcon ? 26 : 8;
+            int toolLineW = mc.textRenderer.getWidth(toolLine) + (hasToolIcon ? 14 : 0);
+            int textW = Math.max(mc.textRenderer.getWidth(title), toolLineW);
+            if (modName != null) {
+                textW = Math.max(textW, mc.textRenderer.getWidth(modName));
+            }
+
             int boxW = padLeft + textW + 10;
-            int boxH = 36;
+            int boxH = modName != null ? 38 : 28;
             int x = (screenW - boxW) / 2;
             int y = 6;
 
             ctx.fill(x, y, x + boxW, y + boxH, 0xD909090B);
             ctx.drawBorder(x, y, boxW, boxH, 0xFF3F3F46);
 
-            if (hasIcon) {
-                ctx.drawItem(icon, x + 5, y + 10);
+            if (hasBlockIcon) {
+                ctx.drawItem(cachedBlockIcon, x + 5, y + (boxH - 16) / 2);
             }
+
             ctx.drawText(mc.textRenderer, title, x + padLeft, y + 5, 0xFFFFFFFF, true);
-            ctx.drawText(mc.textRenderer, harvestText, x + padLeft, y + 15, harvestColor, true);
-            ctx.drawText(mc.textRenderer, modName, x + padLeft, y + 25, 0xFF60A5FA, true);
+
+            int toolTextX = x + padLeft;
+            if (hasToolIcon) {
+                // Мини-иконка нужного инструмента прямо рядом с его названием
+                ctx.getMatrices().push();
+                ctx.getMatrices().translate(toolTextX, y + 14.5f, 0);
+                ctx.getMatrices().scale(0.65f, 0.65f, 1.0f);
+                ctx.drawItem(toolIcon, 0, 0);
+                ctx.getMatrices().pop();
+                toolTextX += 13;
+            }
+            ctx.drawText(mc.textRenderer, toolLine, toolTextX, y + 16, toolColor, true);
+
+            if (modName != null) {
+                ctx.drawText(mc.textRenderer, modName, x + padLeft, y + 27, 0xFF60A5FA, true);
+            }
 
         } else if (mc.crosshairTarget.getType() == HitResult.Type.ENTITY) {
             Entity entity = ((EntityHitResult) mc.crosshairTarget).getEntity();
             String title = entity.getDisplayName().getString();
             Identifier id = Registries.ENTITY_TYPE.getId(entity.getType());
-            String modName = getModName(id.getNamespace());
+            String modName = "minecraft".equals(id.getNamespace()) ? null : getModName(id.getNamespace());
 
-            String hpText = null;
-            float hpRatio = 0f;
             if (entity instanceof LivingEntity living) {
                 float hp = Math.max(0f, living.getHealth());
                 float maxHp = Math.max(1f, living.getMaxHealth());
-                hpRatio = Math.min(1f, hp / maxHp);
-                hpText = String.format("HP: %.1f / %.1f", hp, maxHp);
-            }
+                int totalHearts = (int) Math.ceil(maxHp / 2.0f);
+                boolean drawHeartRow = totalHearts <= 20;
 
-            int textW = Math.max(mc.textRenderer.getWidth(title), mc.textRenderer.getWidth(modName));
-            if (hpText != null) textW = Math.max(textW, Math.max(96, mc.textRenderer.getWidth(hpText)));
+                int heartsPerRow = Math.min(10, totalHearts);
+                int heartRows = drawHeartRow ? ((totalHearts + 9) / 10) : 1;
+                String compactHp = String.format("%.1f / %.1f", hp, maxHp);
 
-            int boxW = textW + 18;
-            int boxH = hpText != null ? 40 : 26;
-            int x = (screenW - boxW) / 2;
-            int y = 6;
+                int hpContentW = drawHeartRow
+                    ? (heartsPerRow * 9 + 2)
+                    : (13 + mc.textRenderer.getWidth(compactHp));
 
-            ctx.fill(x, y, x + boxW, y + boxH, 0xD909090B);
-            ctx.drawBorder(x, y, boxW, boxH, 0xFF3F3F46);
-            ctx.drawText(mc.textRenderer, title, x + 9, y + 5, 0xFFFFFFFF, true);
+                int contentW = Math.max(mc.textRenderer.getWidth(title), hpContentW);
+                if (modName != null) contentW = Math.max(contentW, mc.textRenderer.getWidth(modName));
 
-            if (hpText != null) {
-                int barX = x + 9;
-                int barY = y + 16;
-                int barW = boxW - 18;
-                ctx.fill(barX, barY, barX + barW, barY + 6, 0xFF27272A);
-                int fillW = (int) (barW * hpRatio);
-                int barColor = hpRatio > 0.5f ? 0xFFEF4444 : (hpRatio > 0.25f ? 0xFFF59E0B : 0xFFDC2626);
-                if (fillW > 0) ctx.fill(barX, barY, barX + fillW, barY + 6, barColor);
-                ctx.drawText(mc.textRenderer, hpText, x + 9, y + 24, 0xFFE4E4E7, true);
-                ctx.drawText(mc.textRenderer, modName, x + boxW - mc.textRenderer.getWidth(modName) - 9, y + 24, 0xFF60A5FA, true);
+                int boxW = contentW + 18;
+                int boxH = 17 + heartRows * 10 + (modName != null ? 11 : 3);
+                int x = (screenW - boxW) / 2;
+                int y = 6;
+
+                ctx.fill(x, y, x + boxW, y + boxH, 0xD909090B);
+                ctx.drawBorder(x, y, boxW, boxH, 0xFF3F3F46);
+                ctx.drawText(mc.textRenderer, title, x + 9, y + 5, 0xFFFFFFFF, true);
+
+                RenderSystem.enableBlend();
+                RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+                int heartsStartY = y + 16;
+                if (drawHeartRow) {
+                    int hpRounded = (int) Math.ceil(hp);
+                    for (int i = 0; i < totalHearts; i++) {
+                        int row = i / 10;
+                        int col = i % 10;
+                        int hx = x + 9 + col * 9;
+                        int hy = heartsStartY + row * 10;
+
+                        // Пустой контур сердца
+                        ctx.drawTexture(GUI_ICONS, hx, hy, 16, 0, 9, 9);
+                        int heartHp = (i + 1) * 2;
+                        if (hpRounded >= heartHp) {
+                            ctx.drawTexture(GUI_ICONS, hx, hy, 52, 0, 9, 9); // полное сердце
+                        } else if (hpRounded == heartHp - 1) {
+                            ctx.drawTexture(GUI_ICONS, hx, hy, 61, 0, 9, 9); // половинка сердца
+                        }
+                    }
+                } else {
+                    // Для боссов и мобов с > 40 HP: иконка сердца + цифры
+                    ctx.drawTexture(GUI_ICONS, x + 9, heartsStartY, 16, 0, 9, 9);
+                    ctx.drawTexture(GUI_ICONS, x + 9, heartsStartY, 52, 0, 9, 9);
+                    ctx.drawText(mc.textRenderer, compactHp, x + 21, heartsStartY + 1, 0xFFFFFFFF, true);
+                }
+
+                RenderSystem.disableBlend();
+
+                if (modName != null) {
+                    ctx.drawText(mc.textRenderer, modName, x + 9, heartsStartY + heartRows * 10 + 1, 0xFF60A5FA, true);
+                }
             } else {
-                ctx.drawText(mc.textRenderer, modName, x + 9, y + 15, 0xFF60A5FA, true);
+                int contentW = mc.textRenderer.getWidth(title);
+                if (modName != null) contentW = Math.max(contentW, mc.textRenderer.getWidth(modName));
+                int boxW = contentW + 18;
+                int boxH = modName != null ? 28 : 18;
+                int x = (screenW - boxW) / 2;
+                int y = 6;
+                ctx.fill(x, y, x + boxW, y + boxH, 0xD909090B);
+                ctx.drawBorder(x, y, boxW, boxH, 0xFF3F3F46);
+                ctx.drawText(mc.textRenderer, title, x + 9, y + 5, 0xFFFFFFFF, true);
+                if (modName != null) {
+                    ctx.drawText(mc.textRenderer, modName, x + 9, y + 16, 0xFF60A5FA, true);
+                }
             }
         }
     }
 
     private static void renderAppleSkin(DrawContext ctx, MinecraftClient mc, int screenW, int screenH) {
-        int right = screenW / 2 + 91;
-        int top = screenH - 39;
         int foodLevel = mc.player.getHungerManager().getFoodLevel();
         float sat = mc.player.getHungerManager().getSaturationLevel();
 
-        // 1. Золотые полоски насыщения (сытости) прямо поверх шкалы голода
-        for (int i = 0; i < 10; i++) {
-            float needed = (i + 1) * 2.0f;
-            int iconX = right - i * 8 - 9;
-            if (sat >= needed) {
-                ctx.drawBorder(iconX, top, 9, 9, 0xFFFACC15);
-            } else if (sat > i * 2.0f) {
-                ctx.fill(iconX + 4, top, iconX + 9, top + 1, 0xFFFACC15);
-                ctx.fill(iconX + 4, top + 8, iconX + 9, top + 9, 0xFFFACC15);
-                ctx.fill(iconX + 8, top, iconX + 9, top + 9, 0xFFFACC15);
+        boolean ridingLiving = mc.player.getVehicle() instanceof LivingEntity;
+        int right = screenW / 2 + 91;
+        int left = screenW / 2 - 91;
+        int top = screenH - 39;
+
+        RenderSystem.enableBlend();
+
+        // 1. Золотая обводка текущей сытости прямо поверх ножек еды (как в оригинальном AppleSkin)
+        if (!ridingLiving) {
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            for (int i = 0; i < 10; i++) {
+                int iconX = right - i * 8 - 9;
+                float slotFull = (i + 1) * 2.0f;
+                float slotHalf = i * 2.0f;
+                if (sat >= slotFull) {
+                    ctx.drawTexture(SATURATION_TEX, iconX, top, 0, 0, 9, 9, 18, 9);
+                } else if (sat > slotHalf) {
+                    ctx.drawTexture(SATURATION_TEX, iconX, top, 9, 0, 9, 9, 18, 9);
+                }
             }
         }
 
-        // 2. Мигающий предпросмотр еды в руке прямо на шкале голода
+        // 2. Еда в руке -> мигающие ножки голода, мигающая золотая сытость и мигающие сердца HP
         ItemStack held = mc.player.getMainHandStack();
         if (!held.isFood()) held = mc.player.getOffHandStack();
 
-        String info = String.format("Сытость: %.1f", sat);
         if (held.isFood()) {
             FoodComponent food = held.getItem().getFoodComponent();
             if (food != null) {
+                float pulse = (float) (0.25 + 0.70 * (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 220.0)));
                 int addFood = food.getHunger();
                 float addSat = addFood * food.getSaturationModifier() * 2.0f;
                 int newFood = Math.min(20, foodLevel + addFood);
                 float newSat = Math.min(newFood, sat + addSat);
 
-                float pulse = (float) (0.35 + 0.55 * (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 220.0)));
-                int alpha = ((int) (pulse * 255)) << 24;
-                int foodPreviewColor = alpha | 0x4ADE80;
-                int satPreviewColor = alpha | 0xFDE047;
-
-                for (int i = 0; i < 10; i++) {
-                    int iconX = right - i * 8 - 9;
-                    int slotMax = (i + 1) * 2;
-                    if (slotMax > foodLevel && i * 2 < newFood) {
-                        ctx.fill(iconX + 1, top + 1, iconX + 8, top + 8, foodPreviewColor);
+                if (!ridingLiving) {
+                    // Мигающее восстановление голода (настоящие иконки ножек!)
+                    RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, pulse);
+                    for (int i = 0; i < 10; i++) {
+                        int iconX = right - i * 8 - 9;
+                        int slotFull = (i + 1) * 2;
+                        int slotHalf = i * 2;
+                        if (newFood > foodLevel && slotHalf < newFood) {
+                            if (newFood >= slotFull) {
+                                if (foodLevel < slotFull) {
+                                    ctx.drawTexture(GUI_ICONS, iconX, top, 52, 27, 9, 9);
+                                }
+                            } else if (newFood == slotHalf + 1 && foodLevel <= slotHalf) {
+                                ctx.drawTexture(GUI_ICONS, iconX, top, 61, 27, 9, 9);
+                            }
+                        }
                     }
-                    if (slotMax > sat && i * 2 < newSat) {
-                        ctx.drawBorder(iconX, top, 9, 9, satPreviewColor);
+
+                    // Мигающая золотая обводка будущей сытости
+                    for (int i = 0; i < 10; i++) {
+                        int iconX = right - i * 8 - 9;
+                        float slotFull = (i + 1) * 2.0f;
+                        float slotHalf = i * 2.0f;
+                        if (newSat > sat && slotHalf < newSat) {
+                            if (newSat >= slotFull) {
+                                ctx.drawTexture(SATURATION_TEX, iconX, top, 0, 0, 9, 9, 18, 9);
+                            } else if (newSat > slotHalf) {
+                                ctx.drawTexture(SATURATION_TEX, iconX, top, 9, 0, 9, 9, 18, 9);
+                            }
+                        }
                     }
                 }
-                info += String.format("  (+%d гол. / +%.1f сыт.)", addFood, addSat);
+
+                // 3. Мигающие сердца HP, если у игрока неполное здоровье и еда даст реген (food >= 18)
+                float hp = mc.player.getHealth();
+                float maxHp = mc.player.getMaxHealth();
+                if (hp < maxHp && newFood >= 18) {
+                    float healFromSat = newFood >= 20 ? (newSat / 6.0f) : 0.0f;
+                    float healFromFood = Math.max(0.0f, (newFood - 17) * 0.65f);
+                    float potentialHp = Math.min(maxHp, hp + Math.max(1.0f, healFromSat + healFromFood));
+
+                    int curHpInt = (int) Math.ceil(hp);
+                    int targetHpInt = (int) Math.ceil(potentialHp);
+                    int maxHearts = (int) Math.ceil(maxHp / 2.0f);
+
+                    RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, pulse);
+                    for (int i = 0; i < maxHearts; i++) {
+                        int slotFull = (i + 1) * 2;
+                        int slotHalf = i * 2;
+                        if (targetHpInt <= slotHalf || curHpInt >= slotFull) continue;
+
+                        int row = i / 10;
+                        int col = i % 10;
+                        int hx = left + col * 8;
+                        int hy = top - row * 10;
+
+                        if (targetHpInt >= slotFull) {
+                            ctx.drawTexture(GUI_ICONS, hx, hy, 52, 0, 9, 9);
+                        } else if (targetHpInt == slotHalf + 1) {
+                            ctx.drawTexture(GUI_ICONS, hx, hy, 61, 0, 9, 9);
+                        }
+                    }
+                }
             }
         }
 
-        int sw = mc.textRenderer.getWidth(info);
-        int tx = screenW / 2 + 10;
-        int ty = screenH - 51;
-        ctx.fill(tx - 3, ty - 2, tx + sw + 3, ty + 10, 0xBB09090B);
-        ctx.drawText(mc.textRenderer, info, tx, ty, 0xFFFDE047, true);
+        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        RenderSystem.disableBlend();
+    }
+
+    private record ToolInfo(String name, ItemStack icon) {}
+
+    private static ToolInfo getRequiredTool(BlockState state) {
+        String tierPrefix = "";
+        int tier = 0; // 0=дерево/любой, 1=камень, 2=железо, 3=алмаз
+        if (state.isIn(BlockTags.NEEDS_DIAMOND_TOOL)) {
+            tierPrefix = "Алмазн. ";
+            tier = 3;
+        } else if (state.isIn(BlockTags.NEEDS_IRON_TOOL)) {
+            tierPrefix = "Железн. ";
+            tier = 2;
+        } else if (state.isIn(BlockTags.NEEDS_STONE_TOOL)) {
+            tierPrefix = "Камен. ";
+            tier = 1;
+        }
+
+        if (state.isIn(BlockTags.PICKAXE_MINEABLE)) {
+            Item icon = switch (tier) {
+                case 3 -> Items.DIAMOND_PICKAXE;
+                case 2 -> Items.IRON_PICKAXE;
+                case 1 -> Items.STONE_PICKAXE;
+                default -> Items.WOODEN_PICKAXE;
+            };
+            return new ToolInfo(tierPrefix + "Кирка", new ItemStack(icon));
+        }
+        if (state.isIn(BlockTags.AXE_MINEABLE)) {
+            Item icon = switch (tier) {
+                case 3 -> Items.DIAMOND_AXE;
+                case 2 -> Items.IRON_AXE;
+                case 1 -> Items.STONE_AXE;
+                default -> Items.WOODEN_AXE;
+            };
+            return new ToolInfo(tierPrefix + "Топор", new ItemStack(icon));
+        }
+        if (state.isIn(BlockTags.SHOVEL_MINEABLE)) {
+            Item icon = switch (tier) {
+                case 3 -> Items.DIAMOND_SHOVEL;
+                case 2 -> Items.IRON_SHOVEL;
+                case 1 -> Items.STONE_SHOVEL;
+                default -> Items.WOODEN_SHOVEL;
+            };
+            return new ToolInfo(tierPrefix + "Лопата", new ItemStack(icon));
+        }
+        if (state.isIn(BlockTags.HOE_MINEABLE)) {
+            Item icon = switch (tier) {
+                case 3 -> Items.DIAMOND_HOE;
+                case 2 -> Items.IRON_HOE;
+                case 1 -> Items.STONE_HOE;
+                default -> Items.WOODEN_HOE;
+            };
+            return new ToolInfo(tierPrefix + "Мотыга", new ItemStack(icon));
+        }
+        if (state.isOf(Blocks.COBWEB) || state.isIn(BlockTags.LEAVES) || state.isIn(BlockTags.WOOL)
+                || state.isOf(Blocks.VINE) || state.isOf(Blocks.GLOW_LICHEN)) {
+            return new ToolInfo("Ножницы", new ItemStack(Items.SHEARS));
+        }
+        if (state.isOf(Blocks.BAMBOO)) {
+            return new ToolInfo("Меч", new ItemStack(Items.IRON_SWORD));
+        }
+        return new ToolInfo(null, ItemStack.EMPTY);
     }
 
     private static String getModName(String namespace) {
-        if ("minecraft".equals(namespace)) return "Minecraft";
-        return FabricLoader.getInstance()
-            .getModContainer(namespace)
-            .map(c -> c.getMetadata().getName())
-            .orElse(namespace);
+        return MOD_NAME_CACHE.computeIfAbsent(namespace, ns ->
+            FabricLoader.getInstance()
+                .getModContainer(ns)
+                .map(c -> c.getMetadata().getName())
+                .orElse(ns)
+        );
     }
 }
