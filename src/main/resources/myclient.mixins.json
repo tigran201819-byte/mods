@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "com.myclient.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "CrosshairMixin",
+    "DarkThemeMixin",
+    "DynamicLightMixin",
+    "ZoomMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

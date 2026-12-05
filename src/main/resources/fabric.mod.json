@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "myclient",
+  "version": "${version}",
+  "name": "MyClient Utility",
+  "description": "Прицелы (редактор + PNG), FPS как в CS, Jade с иконками и HP, AppleSkin на шкале голода, встроенный Mod Menu, свет факела в руке, чёрная тема, зум, Fullbright, авто-спринт и HUD брони.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.myclient.MyClientMod"
+    ],
+    "modmenu": [
+      "com.myclient.ModMenuIntegration"
+    ]
+  },
+  "mixins": [
+    "myclient.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "~1.20.1",
+    "java": ">=17",
+    "fabric-api": "*"
+  }
+}
