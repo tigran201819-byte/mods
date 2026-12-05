@@ -18,12 +18,12 @@ public class MyClientMenuScreen extends Screen {
         ModConfig c = ModConfig.INSTANCE;
         int left = this.width / 2 - 160;
         int right = this.width / 2 + 10;
-        boolean compact = this.height < 260;
-        int btnH = compact ? 18 : 20;
-        int step = compact ? 20 : 23;
-        int y = compact ? 22 : Math.max(26, this.height / 2 - 96);
+        boolean compact = this.height < 275;
+        int btnH = compact ? 16 : 19;
+        int step = compact ? 18 : 21;
+        int y = compact ? 18 : 24;
 
-        // Верхний ряд — два отдельных экрана: Редактор прицела и Бинды
+        // Верхний ряд — отдельные экраны: Редактор прицела и Бинды
         addDrawableChild(ButtonWidget.builder(Text.literal("✦ Редактор прицела"), b -> {
             if (client != null) client.setScreen(new CrosshairEditorScreen(this));
         }).dimensions(left, y, 155, btnH).build());
@@ -47,21 +47,29 @@ public class MyClientMenuScreen extends Screen {
             c.appleSkinHud = !c.appleSkinHud; refresh();
         }).dimensions(left, rowY + step * 2, 150, btnH).build());
 
+        addDrawableChild(ButtonWidget.builder(Text.literal("Зелья HUD: " + onOff(c.potionHud)), b -> {
+            c.potionHud = !c.potionHud; refresh();
+        }).dimensions(left, rowY + step * 3, 150, btnH).build());
+
+        addDrawableChild(ButtonWidget.builder(Text.literal("Тотемы/Стрелы: " + onOff(c.combatHud)), b -> {
+            c.combatHud = !c.combatHud; refresh();
+        }).dimensions(left, rowY + step * 4, 150, btnH).build());
+
         addDrawableChild(ButtonWidget.builder(Text.literal("Свет факела: " + onOff(c.dynamicLights)), b -> {
             c.dynamicLights = !c.dynamicLights; refresh();
-        }).dimensions(left, rowY + step * 3, 150, btnH).build());
+        }).dimensions(left, rowY + step * 5, 150, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Fullbright (G): " + onOff(c.fullbright)), b -> {
             c.fullbright = !c.fullbright; refresh();
-        }).dimensions(left, rowY + step * 4, 150, btnH).build());
+        }).dimensions(left, rowY + step * 6, 150, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Оптимизация FPS: " + onOff(c.fpsBoost)), b -> {
             c.fpsBoost = !c.fpsBoost; refresh();
-        }).dimensions(left, rowY + step * 5, 150, btnH).build());
+        }).dimensions(left, rowY + step * 7, 150, btnH).build());
 
         // Правая колонка модулей
-        addDrawableChild(ButtonWidget.builder(Text.literal("Чёрная тема: " + onOff(c.darkTheme)), b -> {
-            c.darkTheme = !c.darkTheme; refresh();
+        addDrawableChild(ButtonWidget.builder(Text.literal("Тёмный инвентарь: " + onOff(c.darkInventory)), b -> {
+            c.darkInventory = !c.darkInventory; refresh();
         }).dimensions(right, rowY, 150, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Зум (C + колёс.): " + onOff(c.zoomEnabled)), b -> {
@@ -72,20 +80,28 @@ public class MyClientMenuScreen extends Screen {
             c.smoothZoomCamera = !c.smoothZoomCamera; refresh();
         }).dimensions(right, rowY + step * 2, 150, btnH).build());
 
+        addDrawableChild(ButtonWidget.builder(Text.literal("Убрать туман: " + onOff(c.noFog)), b -> {
+            c.noFog = !c.noFog; refresh();
+        }).dimensions(right, rowY + step * 3, 150, btnH).build());
+
+        addDrawableChild(ButtonWidget.builder(Text.literal("Низкий огонь: " + onOff(c.lowFire)), b -> {
+            c.lowFire = !c.lowFire; refresh();
+        }).dimensions(right, rowY + step * 4, 150, btnH).build());
+
         addDrawableChild(ButtonWidget.builder(Text.literal("Авто-спринт: " + onOff(c.autoSprint)), b -> {
             c.autoSprint = !c.autoSprint; refresh();
-        }).dimensions(right, rowY + step * 3, 150, btnH).build());
+        }).dimensions(right, rowY + step * 5, 150, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("HUD брони: " + onOff(c.armorHud)), b -> {
             c.armorHud = !c.armorHud; refresh();
-        }).dimensions(right, rowY + step * 4, 150, btnH).build());
+        }).dimensions(right, rowY + step * 6, 150, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Список модов (M)"), b -> {
             if (client != null) client.setScreen(new BuiltInModsScreen(this));
-        }).dimensions(right, rowY + step * 5, 150, btnH).build());
+        }).dimensions(right, rowY + step * 7, 150, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Готово"), b -> close())
-            .dimensions(this.width / 2 - 75, rowY + step * 6 + 3, 150, btnH).build());
+            .dimensions(this.width / 2 - 75, rowY + step * 8 + 3, 150, btnH).build());
     }
 
     private String onOff(boolean v) {
@@ -100,7 +116,7 @@ public class MyClientMenuScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, 0xE609090B);
-        ctx.drawCenteredTextWithShadow(textRenderer, this.title, this.width / 2, 8, 0xFFFFFFFF);
+        ctx.drawCenteredTextWithShadow(textRenderer, this.title, this.width / 2, 7, 0xFFFFFFFF);
         super.render(ctx, mouseX, mouseY, delta);
     }
 

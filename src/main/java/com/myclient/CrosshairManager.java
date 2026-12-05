@@ -26,6 +26,7 @@ public class CrosshairManager {
     public static final Path CONFIG_DIR = FabricLoader.getInstance().getConfigDir().resolve("myclient");
     public static final Path GALLERY_DIR = CONFIG_DIR.resolve("crosshairs");
     public static final Path LEGACY_IMAGE = CONFIG_DIR.resolve("crosshair.png");
+    public static final String DRAWN_FILENAME = "custom_drawn.png";
 
     private static volatile boolean imageLoaded = false;
     private static volatile String activePhotoLabel = "Нет фото";
@@ -34,7 +35,6 @@ public class CrosshairManager {
     public static void ensureDirs() {
         try {
             Files.createDirectories(GALLERY_DIR);
-            // Если пользователь раньше клал crosshair.png в старую папку — подхватим его
             if (Files.exists(LEGACY_IMAGE) && !Files.exists(GALLERY_DIR.resolve("crosshair.png"))) {
                 Files.copy(LEGACY_IMAGE, GALLERY_DIR.resolve("crosshair.png"));
             }
@@ -87,11 +87,54 @@ public class CrosshairManager {
         loadFromPath(target);
     }
 
+    public static boolean saveDrawnGrid(int[][] pixels) {
+        ensureDirs();
+        try {
+            int size = pixels.length;
+            BufferedImage bi = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    bi.setRGB(x, y, pixels[y][x]);
+                }
+            }
+            Path dest = GALLERY_DIR.resolve(DRAWN_FILENAME);
+            ImageIO.write(bi, "png", dest.toFile());
+
+            ModConfig.INSTANCE.selectedPhotoName = DRAWN_FILENAME;
+            ModConfig.INSTANCE.useImageCrosshair = true;
+            ModConfig.INSTANCE.customCrosshair = true;
+            ModConfig.save();
+
+            refreshGallery();
+            loadFromPath(dest);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static int[][] loadDrawnGrid(int size) {
+        int[][] grid = new int[size][size];
+        Path p = GALLERY_DIR.resolve(DRAWN_FILENAME);
+        if (!Files.exists(p)) return grid;
+        try {
+            BufferedImage bi = ImageIO.read(p.toFile());
+            if (bi != null && bi.getWidth() == size && bi.getHeight() == size) {
+                for (int y = 0; y < size; y++) {
+                    for (int x = 0; x < size; x++) {
+                        grid[y][x] = bi.getRGB(x, y);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return grid;
+    }
+
     public static boolean importPhotoFromExternalFile(Path source) {
         if (source == null || !Files.exists(source) || Files.isDirectory(source)) return false;
         ensureDirs();
         try {
-            // Конвертируем любой PNG/JPG/BMP в чистый PNG через ImageIO
             BufferedImage buffered = ImageIO.read(source.toFile());
             if (buffered == null) return false;
 
@@ -197,9 +240,6 @@ public class CrosshairManager {
         return galleryFiles.size();
     }
 
-    /**
-     * Открывает системное окно выбора картинки прямо из игры (в отдельном потоке, чтобы не вис Minecraft).
-     */
     public static void openFilePickerAsync(Runnable onSuccess, Runnable onCancel) {
         Thread t = new Thread(() -> {
             Path chosen = pickImageFileNative();
@@ -219,8 +259,6 @@ public class CrosshairManager {
 
     private static Path pickImageFileNative() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-
-        // 1. На Windows — родное окно Проводника через PowerShell (всегда работает, без зависаний AWT)
         if (os.contains("win")) {
             try {
                 String ps = "Add-Type -AssemblyName System.Windows.Forms; "
@@ -228,15 +266,12 @@ public class CrosshairManager {
                     + "$d.Title = 'Выбери фото для прицела (PNG / JPG)'; "
                     + "$d.Filter = 'Картинки (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|Все файлы (*.*)|*.*'; "
                     + "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }";
-                ProcessBuilder pb = new ProcessBuilder(
-                    "powershell", "-NoProfile", "-STA", "-Command", ps
-                );
+                ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-STA", "-Command", ps);
                 pb.redirectErrorStream(true);
                 Process proc = pb.start();
                 String out = new String(proc.getInputStream().readAllBytes(), "UTF-8").trim();
                 proc.waitFor();
                 if (!out.isBlank()) {
-                    // Берём последнюю непустую строку (путь к файлу)
                     String[] lines = out.split("\r?\n");
                     String last = lines[lines.length - 1].trim();
                     Path p = Path.of(last);
@@ -246,8 +281,6 @@ public class CrosshairManager {
             } catch (Exception ignored) {
             }
         }
-
-        // 2. Запасной вариант через LWJGL TinyFileDialogs (через рефлексию, чтобы 100% компилилось)
         try {
             Class<?> tfd = Class.forName("org.lwjgl.util.tinyfd.TinyFileDialogs");
             var m = tfd.getMethod("tinyfd_openFileDialog", CharSequence.class, CharSequence.class,

@@ -11,9 +11,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Безопасная оптимизация FPS: не рисует мелкий мусор (дропнутые предметы > 40 блоков и сферы опыта > 32 блоков).
- */
 @Mixin(EntityRenderDispatcher.class)
 public class EntityCullingMixin {
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)

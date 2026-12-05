@@ -5,15 +5,10 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * Плавный зум как в OptiFine + Zoomify:
- * - колёсико мыши приближает/отдаляет во время зума;
- * - плавная инерция камеры (cinematic camera) + автоматическое снижение чувствительности мыши.
- */
 public class ZoomManager {
-    private static final double DEFAULT_ZOOM = 0.25; // 4x
-    private static final double MIN_ZOOM = 0.05;     // 20x (очень близко)
-    private static final double MAX_ZOOM = 0.65;     // 1.5x
+    private static final double DEFAULT_ZOOM = 0.25;
+    private static final double MIN_ZOOM = 0.05;
+    private static final double MAX_ZOOM = 0.65;
 
     private static double targetZoomFactor = DEFAULT_ZOOM;
     private static double currentFovMultiplier = 1.0;
@@ -56,7 +51,6 @@ public class ZoomManager {
         MinecraftClient mc = MinecraftClient.getInstance();
         boolean held = isZoomHeld();
 
-        // Управляем плавной камерой при входе/выходе из зума
         if (held && !wasZooming) {
             wasZooming = true;
             if (mc != null && mc.options != null) {
@@ -78,7 +72,6 @@ public class ZoomManager {
         lastFrameNanos = now;
 
         double target = held ? targetZoomFactor : 1.0;
-        // Плавная интерполяция, не зависящая от FPS
         double speed = held ? 14.0 : 12.0;
         double alpha = 1.0 - Math.exp(-speed * dt);
         currentFovMultiplier += (target - currentFovMultiplier) * alpha;
@@ -91,7 +84,6 @@ public class ZoomManager {
 
     public static double getSensitivityScale() {
         if (!isZoomActive()) return 1.0;
-        // Чем сильнее приближение, тем плавнее и точнее движется прицел
         return Math.max(0.15, Math.min(1.0, Math.sqrt(currentFovMultiplier)));
     }
 

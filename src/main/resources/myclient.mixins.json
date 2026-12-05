@@ -4,16 +4,16 @@
   "compatibilityLevel": "JAVA_17",
   "client": [
     "CrosshairMixin",
-    "DarkButtonMixin",
-    "DarkListMixin",
+    "DarkInventoryGuiMixin",
     "DarkThemeMixin",
-    "DarkTitleMixin",
     "DynamicLightMixin",
     "EntityCullingMixin",
     "EntityLightMixin",
     "EntityLookMixin",
     "FullbrightMixin",
+    "LowFireMixin",
     "MouseScrollMixin",
+    "NoFogMixin",
     "ZoomMixin"
   ],
   "injectors": {

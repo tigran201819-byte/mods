@@ -48,7 +48,6 @@ public class MyClientMod implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register(HudRenderer::render);
 
-        // Кнопка "MyClient — Функции" прямо в меню паузы ESC
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof GameMenuScreen) {
                 int maxY = 0;

@@ -8,10 +8,14 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.texture.Sprite;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.item.ArrowItem;
+import net.minecraft.item.BowItem;
+import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.FoodComponent;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -23,6 +27,7 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,7 +35,9 @@ public class HudRenderer {
     private static final Identifier GUI_ICONS = new Identifier("textures/gui/icons.png");
     private static final Identifier SATURATION_TEX = new Identifier("myclient", "textures/gui/saturation.png");
 
-    // Кэши для нулевых лишних аллокаций на каждый кадр
+    private static final ItemStack TOTEM_ICON = new ItemStack(Items.TOTEM_OF_UNDYING);
+    private static final ItemStack ARROW_ICON = new ItemStack(Items.ARROW);
+
     private static final Map<String, String> MOD_NAME_CACHE = new HashMap<>();
     private static Block cachedBlock = null;
     private static ItemStack cachedBlockIcon = ItemStack.EMPTY;
@@ -49,7 +56,8 @@ public class HudRenderer {
         int w = mc.getWindow().getScaledWidth();
         int h = mc.getWindow().getScaledHeight();
 
-        // 1. FPS + координаты в стиле CS (кэшируем строки, чтобы не тратить FPS)
+        // 1. FPS + координаты в стиле CS
+        int leftHudY = 6;
         if (cfg.fpsCounter) {
             int fps = mc.getCurrentFps();
             if (fps != cachedFps) {
@@ -72,19 +80,25 @@ public class HudRenderer {
             ctx.drawBorder(6, 6, boxW, 25, 0xFF27272A);
             ctx.drawText(mc.textRenderer, cachedFpsText, 12, 10, fpsColor, true);
             ctx.drawText(mc.textRenderer, cachedCoordsText, 12, 20, 0xFFD4D4D8, true);
+            leftHudY = 36;
         }
 
-        // 2. Jade — блок + нужный инструмент / моб с настоящими сердцами (без слова Minecraft)
+        // 2. HUD эффектов зелий слева под FPS
+        if (cfg.potionHud) {
+            renderPotions(ctx, mc, leftHudY);
+        }
+
+        // 3. Jade
         if (cfg.jadeHud && mc.crosshairTarget != null) {
             renderJade(ctx, mc, w);
         }
 
-        // 3. AppleSkin — правильная золотая обводка сытости + мигание еды, сердец и золотых доп. сердец от яблок
+        // 4. AppleSkin (золотая обводка + мигание еды, сердец и золотых доп. сердец)
         if (cfg.appleSkinHud && mc.interactionManager != null && mc.interactionManager.hasStatusBars()) {
             renderAppleSkin(ctx, mc, w, h);
         }
 
-        // 4. Индикатор кратности зума при активном зуме
+        // 5. Индикатор зума
         if (ZoomManager.isZoomHeld()) {
             String zTxt = String.format("Zoom: %.1fx (колёсико)", ZoomManager.getCurrentZoomLevel());
             int zw = mc.textRenderer.getWidth(zTxt);
@@ -94,24 +108,126 @@ public class HudRenderer {
             ctx.drawText(mc.textRenderer, zTxt, zx, zy, 0xFFE4E4E7, true);
         }
 
-        // 5. HUD брони и прочности (справа снизу)
+        // 6. HUD брони + счётчик тотемов и стрел справа снизу
+        int rightY = h - 22;
         if (cfg.armorHud) {
-            int yPos = h - 22;
             for (ItemStack armor : mc.player.getArmorItems()) {
                 if (!armor.isEmpty()) {
                     int xPos = w - 22;
-                    ctx.drawItem(armor, xPos, yPos);
+                    ctx.drawItem(armor, xPos, rightY);
                     if (armor.isDamageable()) {
                         int left = armor.getMaxDamage() - armor.getDamage();
                         String dur = String.valueOf(left);
                         int color = left < armor.getMaxDamage() * 0.25 ? 0xFFF87171 : 0xFFE4E4E7;
                         int dw = mc.textRenderer.getWidth(dur);
-                        ctx.drawText(mc.textRenderer, dur, xPos - dw - 4, yPos + 4, color, true);
+                        ctx.drawText(mc.textRenderer, dur, xPos - dw - 4, rightY + 4, color, true);
                     }
-                    yPos -= 18;
+                    rightY -= 18;
                 }
             }
         }
+
+        if (cfg.combatHud) {
+            renderCombatCounters(ctx, mc, w, rightY);
+        }
+    }
+
+    private static void renderPotions(DrawContext ctx, MinecraftClient mc, int startY) {
+        Collection<StatusEffectInstance> effects = mc.player.getStatusEffects();
+        if (effects.isEmpty()) return;
+
+        int y = startY;
+        RenderSystem.enableBlend();
+        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+        for (StatusEffectInstance effect : effects) {
+            if (!effect.shouldShowIcon()) continue;
+
+            String name = effect.getEffectType().getName().getString();
+            int amp = effect.getAmplifier();
+            if (amp > 0) {
+                name += " " + toRoman(amp + 1);
+            }
+
+            String time = formatEffectTime(effect);
+            int timeColor = (effect.getDuration() >= 0 && effect.getDuration() < 200) ? 0xFFF87171 : 0xFFA1A1AA;
+
+            int textW = Math.max(mc.textRenderer.getWidth(name), mc.textRenderer.getWidth(time));
+            int boxW = 24 + textW + 8;
+            int boxH = 22;
+
+            ctx.fill(6, y, 6 + boxW, y + boxH, 0xC809090B);
+            ctx.drawBorder(6, y, boxW, boxH, 0xFF27272A);
+
+            Sprite sprite = mc.getStatusEffectSpriteManager().getSprite(effect.getEffectType());
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            ctx.drawSprite(10, y + 4, 0, 14, 14, sprite);
+
+            ctx.drawText(mc.textRenderer, name, 28, y + 3, 0xFFFFFFFF, true);
+            ctx.drawText(mc.textRenderer, time, 28, y + 12, timeColor, true);
+
+            y += boxH + 3;
+        }
+        RenderSystem.disableBlend();
+    }
+
+    private static void renderCombatCounters(DrawContext ctx, MinecraftClient mc, int screenW, int startY) {
+        int totems = 0;
+        int arrows = 0;
+        boolean hasRanged = false;
+
+        int invSize = mc.player.getInventory().size();
+        for (int i = 0; i < invSize; i++) {
+            ItemStack st = mc.player.getInventory().getStack(i);
+            if (st.isEmpty()) continue;
+            Item it = st.getItem();
+            if (it == Items.TOTEM_OF_UNDYING) {
+                totems += st.getCount();
+            } else if (it instanceof ArrowItem) {
+                arrows += st.getCount();
+            } else if (it instanceof BowItem || it instanceof CrossbowItem) {
+                hasRanged = true;
+            }
+        }
+
+        int y = startY;
+        if (totems > 0) {
+            int xPos = screenW - 22;
+            ctx.drawItem(TOTEM_ICON, xPos, y);
+            String txt = String.valueOf(totems);
+            int tw = mc.textRenderer.getWidth(txt);
+            int color = totems == 1 ? 0xFFFACC15 : 0xFF4ADE80;
+            ctx.drawText(mc.textRenderer, txt, xPos - tw - 4, y + 4, color, true);
+            y -= 18;
+        }
+
+        if (hasRanged || arrows > 0) {
+            int xPos = screenW - 22;
+            ctx.drawItem(ARROW_ICON, xPos, y);
+            String txt = String.valueOf(arrows);
+            int tw = mc.textRenderer.getWidth(txt);
+            int color = arrows == 0 ? 0xFFF87171 : (arrows < 16 ? 0xFFFACC15 : 0xFFE4E4E7);
+            ctx.drawText(mc.textRenderer, txt, xPos - tw - 4, y + 4, color, true);
+        }
+    }
+
+    private static String formatEffectTime(StatusEffectInstance effect) {
+        int dur = effect.getDuration();
+        if (dur < 0) return "∞";
+        int totalSec = dur / 20;
+        int min = totalSec / 60;
+        int sec = totalSec % 60;
+        return String.format("%d:%02d", min, sec);
+    }
+
+    private static String toRoman(int n) {
+        return switch (n) {
+            case 2 -> "II";
+            case 3 -> "III";
+            case 4 -> "IV";
+            case 5 -> "V";
+            default -> String.valueOf(n);
+        };
     }
 
     private static void renderJade(DrawContext ctx, MinecraftClient mc, int screenW) {
@@ -287,7 +403,6 @@ public class HudRenderer {
 
         RenderSystem.enableBlend();
 
-        // 1. Точная золотая обводка текущей сытости по силуэту ванильной ножки
         if (!ridingLiving) {
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             for (int i = 0; i < 10; i++) {
@@ -302,7 +417,6 @@ public class HudRenderer {
             }
         }
 
-        // 2. Еда в руке -> мигающие ножки голода, золотая сытость, реген HP и доп. золотые сердца (золотое/чар. яблоко!)
         ItemStack held = mc.player.getMainHandStack();
         if (!held.isFood()) held = mc.player.getOffHandStack();
 
@@ -315,7 +429,6 @@ public class HudRenderer {
                 int newFood = Math.min(20, foodLevel + addFood);
                 float newSat = Math.min(newFood, sat + addSat);
 
-                // Проверяем эффекты еды (поглощение от золотого/чар. яблока, регенерация и т.д.)
                 float foodAbsorption = 0.0f;
                 float regenHeal = 0.0f;
                 for (Pair<StatusEffectInstance, Float> pair : food.getStatusEffects()) {
@@ -330,7 +443,6 @@ public class HudRenderer {
                 }
 
                 if (!ridingLiving) {
-                    // Мигающее восстановление голода
                     RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, pulse);
                     for (int i = 0; i < 10; i++) {
                         int iconX = right - i * 8 - 9;
@@ -347,7 +459,6 @@ public class HudRenderer {
                         }
                     }
 
-                    // Мигающая золотая обводка будущей сытости
                     for (int i = 0; i < 10; i++) {
                         int iconX = right - i * 8 - 9;
                         float slotFull = (i + 1) * 2.0f;
@@ -362,7 +473,6 @@ public class HudRenderer {
                     }
                 }
 
-                // 3. Мигающие красные сердца (лечение от сытости или регенерации яблока)
                 float hp = mc.player.getHealth();
                 float maxHp = mc.player.getMaxHealth();
                 int maxHearts = (int) Math.ceil(maxHp / 2.0f);
@@ -401,14 +511,11 @@ public class HudRenderer {
                     }
                 }
 
-                // 4. Мигающие ЗОЛОТЫЕ доп. сердца (Absorption) от золотого яблока (2 сердца) и чар. яблока (8 сердец)!
                 float curAbs = mc.player.getAbsorptionAmount();
                 if (foodAbsorption > curAbs) {
                     int totalAbsHearts = (int) Math.ceil(foodAbsorption / 2.0f);
                     int curAbsInt = (int) Math.ceil(curAbs);
                     int targetAbsInt = (int) Math.ceil(foodAbsorption);
-
-                    // Если у игрока уже надеты доспехи (есть полоска брони), в ванили доп. сердца рисуются прямо над сердцами здоровья
                     int absBaseY = top - healthRows * rowHeight;
 
                     RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, pulse);
@@ -422,7 +529,6 @@ public class HudRenderer {
                         int hx = left + col * 8;
                         int hy = absBaseY - row * rowHeight;
 
-                        // Контур сердца + золотое сердце (160,0 — полное, 169,0 — половина)
                         ctx.drawTexture(GUI_ICONS, hx, hy, 16, 0, 9, 9);
                         if (targetAbsInt >= slotFull) {
                             ctx.drawTexture(GUI_ICONS, hx, hy, 160, 0, 9, 9);

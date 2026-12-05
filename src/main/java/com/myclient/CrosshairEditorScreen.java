@@ -9,12 +9,6 @@ import net.minecraft.util.Util;
 import java.nio.file.Path;
 import java.util.List;
 
-/**
- * Отдельный редактор прицела:
- * - слева колонка кнопок (включая выбор фото с ПК прямо в игре + переключение галереи);
- * - справа большой квадрат ПРЕДОСМОТР;
- * - поддерживает Drag & Drop (просто перетащи PNG/JPG картинку на окно игры!).
- */
 public class CrosshairEditorScreen extends Screen {
     private final Screen parent;
     private boolean lightPreviewBg = false;
@@ -31,15 +25,14 @@ public class CrosshairEditorScreen extends Screen {
         ModConfig c = ModConfig.INSTANCE;
         CrosshairManager.refreshGallery();
 
-        boolean compact = this.height < 270;
-        int btnH = compact ? 17 : 19;
-        int step = compact ? 19 : 21;
+        boolean compact = this.height < 285;
+        int btnH = compact ? 16 : 18;
+        int step = compact ? 18 : 20;
 
         int leftX = Math.max(14, this.width / 2 - 178);
         int leftW = 168;
-        int y = compact ? 20 : 26;
+        int y = compact ? 19 : 24;
 
-        // Левая колонка — КНОПКИ
         addDrawableChild(ButtonWidget.builder(Text.literal("Свой прицел: " + onOff(c.customCrosshair)), b -> {
             c.customCrosshair = !c.customCrosshair; refresh();
         }).dimensions(leftX, y, leftW, btnH).build());
@@ -50,7 +43,11 @@ public class CrosshairEditorScreen extends Screen {
             refresh();
         }).dimensions(leftX, y + step, leftW, btnH).build());
 
-        // Выбор фото прямо в игре (открывает окно проводника)
+        // Кнопка рисовалки 16x16 и выбора фото с ПК в одной строке
+        addDrawableChild(ButtonWidget.builder(Text.literal("✏ Рисовать 16×16"), b -> {
+            if (client != null) client.setScreen(new CrosshairPainterScreen(this));
+        }).dimensions(leftX, y + step * 2, leftW, btnH).build());
+
         addDrawableChild(ButtonWidget.builder(Text.literal("📁 Выбрать фото с ПК"), b -> {
             statusText = "Выбери картинку в открывшемся окне...";
             CrosshairManager.openFilePickerAsync(
@@ -63,14 +60,14 @@ public class CrosshairEditorScreen extends Screen {
                     clearAndInit();
                 }
             );
-        }).dimensions(leftX, y + step * 2, leftW, btnH).build());
+        }).dimensions(leftX, y + step * 3, leftW, btnH).build());
 
-        // Переключатель сохранённых фото в игре (< Фото >)
+        // Переключатель сохранённых фото (< Фото >)
         addDrawableChild(ButtonWidget.builder(Text.literal("<"), b -> {
             CrosshairManager.cycleGalleryPhoto(-1);
             statusText = "Фото: " + CrosshairManager.getActivePhotoLabel();
             clearAndInit();
-        }).dimensions(leftX, y + step * 3, 22, btnH).build());
+        }).dimensions(leftX, y + step * 4, 22, btnH).build());
 
         String photoBtnLabel = CrosshairManager.getGalleryCount() > 0
             ? shorten(CrosshairManager.getActivePhotoLabel(), 15)
@@ -78,67 +75,64 @@ public class CrosshairEditorScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal(photoBtnLabel), b -> {
             CrosshairManager.ensureDirs();
             Util.getOperatingSystem().open(CrosshairManager.GALLERY_DIR.toFile());
-            statusText = "Папка открыта (или кинь фото сюда)";
-        }).dimensions(leftX + 24, y + step * 3, leftW - 48, btnH).build());
+            statusText = "Папка открыта";
+        }).dimensions(leftX + 24, y + step * 4, leftW - 48, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal(">"), b -> {
             CrosshairManager.cycleGalleryPhoto(1);
             statusText = "Фото: " + CrosshairManager.getActivePhotoLabel();
             clearAndInit();
-        }).dimensions(leftX + leftW - 22, y + step * 3, 22, btnH).build());
+        }).dimensions(leftX + leftW - 22, y + step * 4, 22, btnH).build());
 
-        // Длина (- / +)
+        // Размер (- / +)
         addDrawableChild(ButtonWidget.builder(Text.literal("-"), b -> {
             c.crosshairSize = Math.max(0, c.crosshairSize - 1); refresh();
-        }).dimensions(leftX, y + step * 4, 22, btnH).build());
+        }).dimensions(leftX, y + step * 5, 22, btnH).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Размер: " + c.crosshairSize), b -> {
             c.crosshairSize = (c.crosshairSize + 1) % 15; refresh();
-        }).dimensions(leftX + 24, y + step * 4, leftW - 48, btnH).build());
+        }).dimensions(leftX + 24, y + step * 5, leftW - 48, btnH).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("+"), b -> {
             c.crosshairSize = Math.min(14, c.crosshairSize + 1); refresh();
-        }).dimensions(leftX + leftW - 22, y + step * 4, 22, btnH).build());
+        }).dimensions(leftX + leftW - 22, y + step * 5, 22, btnH).build());
 
         // Толщина (- / +)
         addDrawableChild(ButtonWidget.builder(Text.literal("-"), b -> {
             c.crosshairThickness = Math.max(1, c.crosshairThickness - 1); refresh();
-        }).dimensions(leftX, y + step * 5, 22, btnH).build());
+        }).dimensions(leftX, y + step * 6, 22, btnH).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Толщина: " + c.crosshairThickness), b -> {
             c.crosshairThickness = (c.crosshairThickness % 5) + 1; refresh();
-        }).dimensions(leftX + 24, y + step * 5, leftW - 48, btnH).build());
+        }).dimensions(leftX + 24, y + step * 6, leftW - 48, btnH).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("+"), b -> {
             c.crosshairThickness = Math.min(5, c.crosshairThickness + 1); refresh();
-        }).dimensions(leftX + leftW - 22, y + step * 5, 22, btnH).build());
+        }).dimensions(leftX + leftW - 22, y + step * 6, 22, btnH).build());
 
         // Зазор (- / +)
         addDrawableChild(ButtonWidget.builder(Text.literal("-"), b -> {
             c.crosshairGap = Math.max(0, c.crosshairGap - 1); refresh();
-        }).dimensions(leftX, y + step * 6, 22, btnH).build());
+        }).dimensions(leftX, y + step * 7, 22, btnH).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Зазор: " + c.crosshairGap), b -> {
             c.crosshairGap = (c.crosshairGap + 1) % 10; refresh();
-        }).dimensions(leftX + 24, y + step * 6, leftW - 48, btnH).build());
+        }).dimensions(leftX + 24, y + step * 7, leftW - 48, btnH).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("+"), b -> {
             c.crosshairGap = Math.min(10, c.crosshairGap + 1); refresh();
-        }).dimensions(leftX + leftW - 22, y + step * 6, 22, btnH).build());
+        }).dimensions(leftX + leftW - 22, y + step * 7, 22, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Точка: " + onOff(c.crosshairDot)), b -> {
-            // Клик переключает точку, Shift+клик — обводку (или отдельная кнопка ниже)
             c.crosshairDot = !c.crosshairDot; refresh();
-        }).dimensions(leftX, y + step * 7, leftW / 2 - 2, btnH).build());
+        }).dimensions(leftX, y + step * 8, leftW / 2 - 2, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Обводка: " + onOff(c.crosshairOutline)), b -> {
             c.crosshairOutline = !c.crosshairOutline; refresh();
-        }).dimensions(leftX + leftW / 2 + 2, y + step * 7, leftW / 2 - 2, btnH).build());
+        }).dimensions(leftX + leftW / 2 + 2, y + step * 8, leftW / 2 - 2, btnH).build());
 
-        // Fix label on left half of row 7
-        // (пересоздаём чисто ниже: let's keep it clean!)
         addDrawableChild(ButtonWidget.builder(Text.literal("Цвет: " + c.getCrosshairColorName()), b -> {
             c.crosshairColorIndex++; refresh();
-        }).dimensions(leftX, y + step * 8, leftW, btnH).build());
+        }).dimensions(leftX, y + step * 9, leftW / 2 + 12, btnH).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("← Назад"), b -> close())
-            .dimensions(leftX, y + step * 9, leftW, btnH).build());
+            .dimensions(leftX + leftW / 2 + 15, y + step * 9, leftW / 2 - 15, btnH).build());
 
-        // Правая часть — управление под квадратом ПРЕДОСМОТР
+        // Справа под квадратом ПРЕДОСМОТР
         int boxSize = getPreviewSize();
         int boxX = getPreviewX(boxSize);
         int boxY = getPreviewY(boxSize);
@@ -157,7 +151,7 @@ public class CrosshairEditorScreen extends Screen {
         if (paths == null || paths.isEmpty()) return;
         for (Path p : paths) {
             if (CrosshairManager.importPhotoFromExternalFile(p)) {
-                statusText = "Добавлено фото: " + CrosshairManager.getActivePhotoLabel();
+                statusText = "Добавлено: " + CrosshairManager.getActivePhotoLabel();
                 clearAndInit();
                 return;
             }
@@ -223,14 +217,12 @@ public class CrosshairEditorScreen extends Screen {
         CrosshairManager.drawCrosshair(ctx, 0, 0);
         ctx.getMatrices().pop();
 
-        // Индикатор цвета
         int color = ModConfig.INSTANCE.getCrosshairColor();
         ctx.fill(boxX + boxSize - 14, boxY + 4, boxX + boxSize - 4, boxY + 14, color);
         ctx.drawBorder(boxX + boxSize - 14, boxY + 4, 10, 10, 0xFF000000);
 
-        // Подсказка Drag & Drop / статус под кнопками справа
         String hint = statusText.isEmpty() ? "Или перетащи PNG/JPG прямо сюда" : statusText;
-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(hint), boxX + boxSize / 2, boxY + boxSize + 30, 0xFFA1A1AA);
+        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(hint), boxX + boxSize / 2, boxY + boxSize + 28, 0xFFA1A1AA);
 
         super.render(ctx, mouseX, mouseY, delta);
     }

@@ -26,12 +26,16 @@ public class ModConfig {
     public boolean jadeHud = true;
     public boolean appleSkinHud = true;
     public boolean armorHud = true;
-    public boolean darkTheme = true;
+    public boolean potionHud = true;
+    public boolean combatHud = true;
+    public boolean darkInventory = true;
     public boolean dynamicLights = true;
     public boolean fullbright = false;
     public boolean autoSprint = true;
     public boolean zoomEnabled = true;
     public boolean smoothZoomCamera = true;
+    public boolean noFog = true;
+    public boolean lowFire = true;
     public boolean fpsBoost = true;
 
     public static final int[] COLORS = {

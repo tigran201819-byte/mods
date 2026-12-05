@@ -8,9 +8,6 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
-/**
- * Удобное меню биндов MyClient — кликаешь по кнопке и нажимаешь любую клавишу или кнопку мыши.
- */
 public class KeybindsScreen extends Screen {
     private final Screen parent;
     private KeyBinding editingBind = null;
@@ -87,7 +84,6 @@ public class KeybindsScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (editingBind != null && button >= 2) {
-            // Боковые кнопки мыши и колёсико можно назначить прямо на бинд
             editingBind.setBoundKey(InputUtil.Type.MOUSE.createFromCode(button));
             KeyBinding.updateKeysByCode();
             if (client != null) client.options.write();

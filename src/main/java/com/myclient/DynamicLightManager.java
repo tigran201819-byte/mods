@@ -17,11 +17,6 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkSectionPos;
 
-/**
- * Исправленный и оптимизированный движок динамического света (как LambDynamicLights).
- * Использует scheduleBlockRenders(sx, sy, sz) (3 аргумента = координаты секций чанков!),
- * поэтому блоки, пол и стены пещеры вокруг факела реально светятся, без лишней нагрузки на FPS.
- */
 public class DynamicLightManager {
     private static final int MAX_SOURCES = 10;
     private static final double MAX_RADIUS = 13.0;
@@ -44,7 +39,6 @@ public class DynamicLightManager {
     private static int lastSourceCount = 0;
     private static int tickCounter = 0;
 
-    // Буферы без аллокаций каждый тик
     private static final double[] tmpX = new double[MAX_SOURCES];
     private static final double[] tmpY = new double[MAX_SOURCES];
     private static final double[] tmpZ = new double[MAX_SOURCES];
@@ -77,7 +71,6 @@ public class DynamicLightManager {
         }
 
         tickCounter++;
-        // Проверяем каждые 2 тика (10 раз/сек) — плавно и минимальная нагрузка на CPU
         if ((tickCounter & 1) != 0) return;
 
         PlayerEntity player = client.player;
@@ -92,7 +85,6 @@ public class DynamicLightManager {
             count++;
         }
 
-        // Свет от выброшенных факелов, других игроков и горящих мобов рядом
         Box searchBox = player.getBoundingBox().expand(16.0);
         for (Entity entity : client.world.getOtherEntities(player, searchBox)) {
             if (count >= MAX_SOURCES) break;
@@ -128,7 +120,6 @@ public class DynamicLightManager {
         lightLevel = nl;
         hasActiveLights = true;
 
-        // Пересобираем чанки только если игрок сдвинулся >= 0.5 блока или сменил факел
         double dx = player.getX() - lastPlayerX;
         double dy = player.getY() - lastPlayerY;
         double dz = player.getZ() - lastPlayerZ;
@@ -168,7 +159,6 @@ public class DynamicLightManager {
             }
         }
 
-        // ВАЖНО: scheduleBlockRenders(sx, sy, sz) с 3 аргументами принимает именно координаты секций!
         LongIterator it = currentLitSections.iterator();
         while (it.hasNext()) {
             long packed = it.nextLong();
@@ -239,7 +229,6 @@ public class DynamicLightManager {
             double distSq = dx * dx + dy * dy + dz * dz;
             if (distSq >= MAX_RADIUS_SQ) continue;
 
-            // Реалистичное затухание как у настоящего поставленного факела (15 -> 14 -> ... -> 0)
             int distInt = (int) Math.sqrt(distSq);
             int level = lvls[i] - distInt;
             if (level > maxLight) {
