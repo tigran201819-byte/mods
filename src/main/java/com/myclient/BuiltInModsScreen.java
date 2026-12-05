@@ -83,8 +83,7 @@ public class BuiltInModsScreen extends Screen {
 
             String desc = meta.getDescription();
             if (desc == null || desc.isBlank()) desc = "ID: " + meta.getId();
-            desc = desc.replace("
-", " ");
+            desc = desc.replace('\n', ' ').replace('\r', ' ');
             if (textRenderer.getWidth(desc) > boxW - 16) {
                 while (desc.length() > 3 && textRenderer.getWidth(desc + "...") > boxW - 16) {
                     desc = desc.substring(0, desc.length() - 1);
