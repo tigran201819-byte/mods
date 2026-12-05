@@ -1,0 +1,38 @@
+// Аккуратная подмена только тяжёлых репозиториев Minecraft и Maven Central.
+// maven.fabricmc.net и maven.modmuss50.me НЕ трогаем, чтобы fabric-loom всегда находился.
+def mirrorUrl = { String urlStr ->
+    if (urlStr == null) return null
+    def lower = urlStr.toLowerCase()
+    if (lower.contains("libraries.minecraft.net")) {
+        return "https://bmclapi2.bangbang93.com/maven/"
+    }
+    if (lower.contains("repo.maven.apache.org") || lower.contains("repo1.maven.org")) {
+        return "https://maven.aliyun.com/repository/public"
+    }
+    if (lower.contains("plugins.gradle.org/m2")) {
+        return "https://maven.aliyun.com/repository/gradle-plugin"
+    }
+    return null
+}
+
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories.all { repo ->
+        if (repo instanceof MavenArtifactRepository && repo.url != null) {
+            def replaced = mirrorUrl(repo.url.toString())
+            if (replaced != null) {
+                repo.setUrl(replaced)
+            }
+        }
+    }
+}
+
+allprojects {
+    repositories.all { repo ->
+        if (repo instanceof MavenArtifactRepository && repo.url != null) {
+            def replaced = mirrorUrl(repo.url.toString())
+            if (replaced != null) {
+                repo.setUrl(replaced)
+            }
+        }
+    }
+}
