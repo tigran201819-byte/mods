@@ -10,10 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Чёрная тема ТОЛЬКО в инвентаре и контейнерах (сундуки, верстак, печка и т.д.).
- * Главное меню, одиночная игра, списки миров и обычные кнопки не трогаются вообще.
- */
 @Mixin(Screen.class)
 public class DarkThemeMixin {
     @Shadow public int width;

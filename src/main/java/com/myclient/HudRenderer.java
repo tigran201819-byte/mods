@@ -30,12 +30,18 @@ import net.minecraft.util.hit.HitResult;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 public class HudRenderer {
     private static final Identifier GUI_ICONS = new Identifier("textures/gui/icons.png");
     private static final Identifier SATURATION_TEX = new Identifier("myclient", "textures/gui/saturation.png");
 
     private static final ItemStack TOTEM_ICON = new ItemStack(Items.TOTEM_OF_UNDYING);
+    private static final ItemStack GAPPLE_ICON = new ItemStack(Items.GOLDEN_APPLE);
+    private static final ItemStack EGAPPLE_ICON = new ItemStack(Items.ENCHANTED_GOLDEN_APPLE);
+    private static final ItemStack POTION_ICON = new ItemStack(Items.POTION);
+    private static final ItemStack SPLASH_POTION_ICON = new ItemStack(Items.SPLASH_POTION);
+    private static final ItemStack LINGERING_POTION_ICON = new ItemStack(Items.LINGERING_POTION);
     private static final ItemStack ARROW_ICON = new ItemStack(Items.ARROW);
 
     private static final Map<String, String> MOD_NAME_CACHE = new HashMap<>();
@@ -93,7 +99,7 @@ public class HudRenderer {
             renderJade(ctx, mc, w);
         }
 
-        // 4. AppleSkin (золотая обводка + мигание еды, сердец и золотых доп. сердец)
+        // 4. AppleSkin
         if (cfg.appleSkinHud && mc.interactionManager != null && mc.interactionManager.hasStatusBars()) {
             renderAppleSkin(ctx, mc, w, h);
         }
@@ -108,7 +114,7 @@ public class HudRenderer {
             ctx.drawText(mc.textRenderer, zTxt, zx, zy, 0xFFE4E4E7, true);
         }
 
-        // 6. HUD брони + счётчик тотемов и стрел справа снизу
+        // 6. HUD брони + индикаторы/подписи тотемов, золотых яблок, зелий и стрел справа снизу
         int rightY = h - 22;
         if (cfg.armorHud) {
             for (ItemStack armor : mc.player.getArmorItems()) {
@@ -128,7 +134,7 @@ public class HudRenderer {
         }
 
         if (cfg.combatHud) {
-            renderCombatCounters(ctx, mc, w, rightY);
+            renderValuableAndCombatHud(ctx, mc, w, rightY);
         }
     }
 
@@ -171,44 +177,118 @@ public class HudRenderer {
         RenderSystem.disableBlend();
     }
 
-    private static void renderCombatCounters(DrawContext ctx, MinecraftClient mc, int screenW, int startY) {
+    private static void renderValuableAndCombatHud(DrawContext ctx, MinecraftClient mc, int screenW, int startY) {
         int totems = 0;
+        int gapples = 0;
+        int egapples = 0;
+        int potions = 0;
+        int splashPotions = 0;
+        int lingeringPotions = 0;
         int arrows = 0;
         boolean hasRanged = false;
+
+        ItemStack samplePotion = POTION_ICON;
+        ItemStack sampleSplash = SPLASH_POTION_ICON;
+        ItemStack sampleLingering = LINGERING_POTION_ICON;
 
         int invSize = mc.player.getInventory().size();
         for (int i = 0; i < invSize; i++) {
             ItemStack st = mc.player.getInventory().getStack(i);
             if (st.isEmpty()) continue;
-            Item it = st.getItem();
-            if (it == Items.TOTEM_OF_UNDYING) {
-                totems += st.getCount();
-            } else if (it instanceof ArrowItem) {
-                arrows += st.getCount();
-            } else if (it instanceof BowItem || it instanceof CrossbowItem) {
-                hasRanged = true;
+
+            Optional<ValuableItemDetector.ValuableType> detected = ValuableItemDetector.detect(st);
+            if (detected.isPresent()) {
+                switch (detected.get()) {
+                    case TOTEM -> totems += st.getCount();
+                    case GOLDEN_APPLE -> gapples += st.getCount();
+                    case ENCHANTED_GOLDEN_APPLE -> egapples += st.getCount();
+                    case POTION -> {
+                        potions += st.getCount();
+                        samplePotion = st;
+                    }
+                    case SPLASH_POTION -> {
+                        splashPotions += st.getCount();
+                        sampleSplash = st;
+                    }
+                    case LINGERING_POTION -> {
+                        lingeringPotions += st.getCount();
+                        sampleLingering = st;
+                    }
+                }
+            } else {
+                Item it = st.getItem();
+                if (it instanceof ArrowItem) {
+                    arrows += st.getCount();
+                } else if (it instanceof BowItem || it instanceof CrossbowItem) {
+                    hasRanged = true;
+                }
             }
         }
 
         int y = startY;
+        int xPos = screenW - 22;
+
         if (totems > 0) {
-            int xPos = screenW - 22;
-            ctx.drawItem(TOTEM_ICON, xPos, y);
-            String txt = String.valueOf(totems);
-            int tw = mc.textRenderer.getWidth(txt);
-            int color = totems == 1 ? 0xFFFACC15 : 0xFF4ADE80;
-            ctx.drawText(mc.textRenderer, txt, xPos - tw - 4, y + 4, color, true);
+            drawValuableCounterRow(ctx, mc, TOTEM_ICON, "Тотем x" + totems, ValuableItemDetector.ValuableType.TOTEM.getArgbColor(), xPos, y);
             y -= 18;
         }
-
+        if (egapples > 0) {
+            drawValuableCounterRow(ctx, mc, EGAPPLE_ICON, "Чар. яблоко x" + egapples, ValuableItemDetector.ValuableType.ENCHANTED_GOLDEN_APPLE.getArgbColor(), xPos, y);
+            y -= 18;
+        }
+        if (gapples > 0) {
+            drawValuableCounterRow(ctx, mc, GAPPLE_ICON, "Зол. яблоко x" + gapples, ValuableItemDetector.ValuableType.GOLDEN_APPLE.getArgbColor(), xPos, y);
+            y -= 18;
+        }
+        if (potions > 0) {
+            int col = ValuableItemDetector.resolveDisplayColor(samplePotion, ValuableItemDetector.ValuableType.POTION);
+            drawValuableCounterRow(ctx, mc, samplePotion, "Зелья x" + potions, col, xPos, y);
+            y -= 18;
+        }
+        if (splashPotions > 0) {
+            int col = ValuableItemDetector.resolveDisplayColor(sampleSplash, ValuableItemDetector.ValuableType.SPLASH_POTION);
+            drawValuableCounterRow(ctx, mc, sampleSplash, "Взрыв. зелья x" + splashPotions, col, xPos, y);
+            y -= 18;
+        }
+        if (lingeringPotions > 0) {
+            int col = ValuableItemDetector.resolveDisplayColor(sampleLingering, ValuableItemDetector.ValuableType.LINGERING_POTION);
+            drawValuableCounterRow(ctx, mc, sampleLingering, "Туман. зелья x" + lingeringPotions, col, xPos, y);
+            y -= 18;
+        }
         if (hasRanged || arrows > 0) {
-            int xPos = screenW - 22;
             ctx.drawItem(ARROW_ICON, xPos, y);
             String txt = String.valueOf(arrows);
             int tw = mc.textRenderer.getWidth(txt);
             int color = arrows == 0 ? 0xFFF87171 : (arrows < 16 ? 0xFFFACC15 : 0xFFE4E4E7);
             ctx.drawText(mc.textRenderer, txt, xPos - tw - 4, y + 4, color, true);
         }
+
+        // Подпись над хотбаром, если прямо сейчас держишь ценный предмет (тотем / зол. яблоко / зелье)
+        ItemStack active = mc.player.getMainHandStack();
+        Optional<ValuableItemDetector.ValuableType> heldType = ValuableItemDetector.detect(active);
+        if (heldType.isEmpty()) {
+            active = mc.player.getOffHandStack();
+            heldType = ValuableItemDetector.detect(active);
+        }
+        if (heldType.isPresent() && !ZoomManager.isZoomHeld()) {
+            ValuableItemDetector.ValuableType type = heldType.get();
+            String label = ValuableItemDetector.resolveLabel(active, type);
+            int color = ValuableItemDetector.resolveDisplayColor(active, type);
+            int lw = mc.textRenderer.getWidth(label);
+            int bx = (screenW - lw) / 2;
+            int by = mc.getWindow().getScaledHeight() - 56;
+            ctx.fill(bx - 5, by - 2, bx + lw + 5, by + 10, 0xB809090B);
+            ctx.drawBorder(bx - 5, by - 2, lw + 10, 12, (color & 0x00FFFFFF) | 0xAA000000);
+            ctx.drawText(mc.textRenderer, label, bx, by, color, true);
+        }
+    }
+
+    private static void drawValuableCounterRow(DrawContext ctx, MinecraftClient mc, ItemStack icon, String text, int color, int iconX, int y) {
+        int tw = mc.textRenderer.getWidth(text);
+        int bgX = iconX - tw - 8;
+        ctx.fill(bgX, y, iconX + 18, y + 16, 0xAA09090B);
+        ctx.drawText(mc.textRenderer, text, iconX - tw - 4, y + 4, color, true);
+        ctx.drawItem(icon, iconX, y);
     }
 
     private static String formatEffectTime(StatusEffectInstance effect) {

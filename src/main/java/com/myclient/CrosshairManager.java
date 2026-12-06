@@ -240,61 +240,6 @@ public class CrosshairManager {
         return galleryFiles.size();
     }
 
-    public static void openFilePickerAsync(Runnable onSuccess, Runnable onCancel) {
-        Thread t = new Thread(() -> {
-            Path chosen = pickImageFileNative();
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (chosen != null) {
-                boolean ok = importPhotoFromExternalFile(chosen);
-                if (mc != null) {
-                    mc.execute(ok ? onSuccess : onCancel);
-                }
-            } else if (mc != null) {
-                mc.execute(onCancel);
-            }
-        }, "MyClient-PhotoPicker");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    private static Path pickImageFileNative() {
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (os.contains("win")) {
-            try {
-                String ps = "Add-Type -AssemblyName System.Windows.Forms; "
-                    + "$d = New-Object System.Windows.Forms.OpenFileDialog; "
-                    + "$d.Title = 'Выбери фото для прицела (PNG / JPG)'; "
-                    + "$d.Filter = 'Картинки (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|Все файлы (*.*)|*.*'; "
-                    + "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }";
-                ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-STA", "-Command", ps);
-                pb.redirectErrorStream(true);
-                Process proc = pb.start();
-                String out = new String(proc.getInputStream().readAllBytes(), "UTF-8").trim();
-                proc.waitFor();
-                if (!out.isBlank()) {
-                    String[] lines = out.split("\r?\n");
-                    String last = lines[lines.length - 1].trim();
-                    Path p = Path.of(last);
-                    if (Files.exists(p)) return p;
-                }
-                return null;
-            } catch (Exception ignored) {
-            }
-        }
-        try {
-            Class<?> tfd = Class.forName("org.lwjgl.util.tinyfd.TinyFileDialogs");
-            var m = tfd.getMethod("tinyfd_openFileDialog", CharSequence.class, CharSequence.class,
-                org.lwjgl.PointerBuffer.class, CharSequence.class, boolean.class);
-            Object res = m.invoke(null, "Выбери фото для прицела", "", null, "Image files", false);
-            if (res instanceof String s && !s.isBlank()) {
-                Path p = Path.of(s.trim());
-                if (Files.exists(p)) return p;
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
-    }
-
     public static void drawCrosshair(DrawContext ctx, int cx, int cy) {
         ModConfig cfg = ModConfig.INSTANCE;
         if (cfg.useImageCrosshair && imageLoaded) {

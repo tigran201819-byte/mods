@@ -2,6 +2,7 @@
   "category.myclient": "MyClient",
   "key.myclient.menu": "Меню MyClient",
   "key.myclient.crosshair": "Редактор прицела",
+  "key.myclient.waypoint": "Создать метку (Waypoint)",
   "key.myclient.zoom": "Зум (колёсико ближе/дальше)",
   "key.myclient.fullbright": "Fullbright (свет без факела)",
   "key.myclient.dynlight": "Вкл/выкл свет факела",

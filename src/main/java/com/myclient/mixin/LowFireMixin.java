@@ -9,9 +9,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Опускает пламя на экране при горении, чтобы оно не закрывало обзор в PvP и Незере.
- */
 @Mixin(InGameOverlayRenderer.class)
 public class LowFireMixin {
     private static boolean pushedLowFire = false;

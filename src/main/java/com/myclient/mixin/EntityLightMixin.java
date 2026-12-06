@@ -1,6 +1,6 @@
 package com.myclient.mixin;
 
-import com.myclient.DynamicLightManager;
+import com.myclient.DynamicLightHandler;
 import com.myclient.ModConfig;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.entity.EntityRenderDispatcher;
@@ -14,10 +14,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class EntityLightMixin {
     @Inject(method = "getLight", at = @At("RETURN"), cancellable = true)
     private <T extends Entity> void onGetEntityLight(T entity, float tickDelta, CallbackInfoReturnable<Integer> cir) {
-        if (ModConfig.INSTANCE.fullbright || !ModConfig.INSTANCE.dynamicLights || !DynamicLightManager.hasActiveLights) {
+        if (ModConfig.INSTANCE.fullbright || !DynamicLightHandler.isActive()) {
             return;
         }
-        int dynLight = DynamicLightManager.getDynamicLightAt(entity.getBlockPos());
+        int dynLight = DynamicLightHandler.getLightAt(entity.getBlockPos());
         if (dynLight <= 0) return;
 
         int vanilla = cir.getReturnValue();

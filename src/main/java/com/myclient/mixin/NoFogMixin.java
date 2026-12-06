@@ -9,9 +9,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Убирает туман в обычном мире, Незере и Энде (безопасный визуал, не вызывает NaN в шейдере).
- */
 @Mixin(BackgroundRenderer.class)
 public class NoFogMixin {
     @Inject(method = "applyFog", at = @At("RETURN"), require = 0)

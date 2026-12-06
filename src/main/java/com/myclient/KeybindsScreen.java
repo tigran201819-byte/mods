@@ -23,6 +23,7 @@ public class KeybindsScreen extends Screen {
         return new BindEntry[] {
             new BindEntry("Главное меню MyClient", MyClientMod.openMenuKey),
             new BindEntry("Редактор прицела", MyClientMod.openCrosshairKey),
+            new BindEntry("Создать метку (Waypoint)", MyClientMod.waypointKey),
             new BindEntry("Зум (колёсико +/-)", MyClientMod.zoomKey),
             new BindEntry("Fullbright (светло везде)", MyClientMod.fullbrightKey),
             new BindEntry("Свет факела в руке", MyClientMod.dynLightKey),
@@ -35,11 +36,13 @@ public class KeybindsScreen extends Screen {
         BindEntry[] entries = getEntries();
         int totalW = 320;
         int startX = (this.width - totalW) / 2;
-        int y = Math.max(36, this.height / 2 - (entries.length * 24) / 2 - 12);
+        int step = this.height < 260 ? 20 : 23;
+        int btnH = this.height < 260 ? 18 : 20;
+        int y = Math.max(28, this.height / 2 - (entries.length * step) / 2 - 10);
 
         for (int i = 0; i < entries.length; i++) {
             BindEntry entry = entries[i];
-            int rowY = y + i * 24;
+            int rowY = y + i * step;
             boolean isEditing = (editingBind == entry.binding);
 
             String keyName = isEditing
@@ -49,7 +52,7 @@ public class KeybindsScreen extends Screen {
             addDrawableChild(ButtonWidget.builder(Text.literal(keyName), b -> {
                 editingBind = (editingBind == entry.binding) ? null : entry.binding;
                 clearAndInit();
-            }).dimensions(startX + 165, rowY, 100, 20).build());
+            }).dimensions(startX + 165, rowY, 100, btnH).build());
 
             addDrawableChild(ButtonWidget.builder(Text.literal("Сброс"), b -> {
                 entry.binding.setBoundKey(entry.binding.getDefaultKey());
@@ -57,11 +60,11 @@ public class KeybindsScreen extends Screen {
                 if (client != null) client.options.write();
                 editingBind = null;
                 clearAndInit();
-            }).dimensions(startX + 270, rowY, 50, 20).build());
+            }).dimensions(startX + 270, rowY, 50, btnH).build());
         }
 
         addDrawableChild(ButtonWidget.builder(Text.literal("← Назад"), b -> close())
-            .dimensions(this.width / 2 - 75, y + entries.length * 24 + 12, 150, 20).build());
+            .dimensions(this.width / 2 - 75, y + entries.length * step + 10, 150, btnH).build());
     }
 
     @Override
@@ -97,24 +100,26 @@ public class KeybindsScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, 0xEB09090B);
-        ctx.drawCenteredTextWithShadow(textRenderer, this.title, this.width / 2, 12, 0xFFFFFFFF);
+        ctx.drawCenteredTextWithShadow(textRenderer, this.title, this.width / 2, 10, 0xFFFFFFFF);
 
         BindEntry[] entries = getEntries();
         int totalW = 320;
         int startX = (this.width - totalW) / 2;
-        int y = Math.max(36, this.height / 2 - (entries.length * 24) / 2 - 12);
+        int step = this.height < 260 ? 20 : 23;
+        int btnH = this.height < 260 ? 18 : 20;
+        int y = Math.max(28, this.height / 2 - (entries.length * step) / 2 - 10);
 
         for (int i = 0; i < entries.length; i++) {
-            int rowY = y + i * 24;
-            ctx.fill(startX, rowY, startX + 160, rowY + 20, 0xAA141418);
-            ctx.drawBorder(startX, rowY, 160, 20, 0xFF27272A);
-            ctx.drawText(textRenderer, entries[i].label, startX + 6, rowY + 6, 0xFFE4E4E7, true);
+            int rowY = y + i * step;
+            ctx.fill(startX, rowY, startX + 160, rowY + btnH, 0xAA141418);
+            ctx.drawBorder(startX, rowY, 160, btnH, 0xFF27272A);
+            ctx.drawText(textRenderer, entries[i].label, startX + 6, rowY + (btnH - 8) / 2, 0xFFE4E4E7, true);
         }
 
         if (editingBind != null) {
             ctx.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Нажми любую клавишу или боковую кнопку мыши (ESC — отмена)"),
-                this.width / 2, this.height - 18, 0xFFFDE047);
+                this.width / 2, this.height - 16, 0xFFFDE047);
         }
 
         super.render(ctx, mouseX, mouseY, delta);

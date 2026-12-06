@@ -12,10 +12,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Перекрашивает саму панель инвентаря/сундуков/верстака в тёмную тему,
- * оставляя предметы и 3D-модель игрока яркими, а серые заголовки делает светлыми и читаемыми.
- */
 @Mixin(DrawContext.class)
 public class DarkInventoryGuiMixin {
     private boolean tintedInventoryTex = false;

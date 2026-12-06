@@ -5,25 +5,21 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
-/**
- * Встроенная рисовалка прицела 16x16 по пикселям прямо в игре.
- * ЛКМ — рисовать, ПКМ — стирать, режим Симметрии рисует сразу все 4 стороны.
- */
 public class CrosshairPainterScreen extends Screen {
     private static final int GRID = 16;
     private static final int[] PALETTE = {
-        0xFFFFFFFF, // Белый
-        0xFF000000, // Чёрный (обводка)
-        0xFF00FF66, // Зелёный CS
-        0xFF00E5FF, // Голубой
-        0xFFFF3355, // Красный
-        0xFFFFEA00, // Жёлтый
-        0xFFFF77FF, // Розовый
-        0xFFFF8800, // Оранжевый
-        0xFF8B5CF6, // Фиолетовый
-        0xFF3B82F6, // Синий
-        0xFF84CC16, // Лаймовый
-        0xFFA1A1AA  // Серый
+        0xFFFFFFFF,
+        0xFF000000,
+        0xFF00FF66,
+        0xFF00E5FF,
+        0xFFFF3355,
+        0xFFFFEA00,
+        0xFFFF77FF,
+        0xFFFF8800,
+        0xFF8B5CF6,
+        0xFF3B82F6,
+        0xFF84CC16,
+        0xFFA1A1AA
     };
 
     private final Screen parent;
@@ -171,7 +167,6 @@ public class CrosshairPainterScreen extends Screen {
         int gy = getGridY();
         int gridPx = cell * GRID;
 
-        // Шахматный фон прозрачности + нарисованные пиксели
         for (int y = 0; y < GRID; y++) {
             for (int x = 0; x < GRID; x++) {
                 int cx = gx + x * cell;
@@ -186,7 +181,6 @@ public class CrosshairPainterScreen extends Screen {
             }
         }
 
-        // Тонкие линии сетки + подсветка центра
         for (int i = 0; i <= GRID; i++) {
             int lineColor = (i == GRID / 2) ? 0x66FFFFFF : 0x33FFFFFF;
             ctx.fill(gx + i * cell, gy, gx + i * cell + 1, gy + gridPx, lineColor);
@@ -194,7 +188,6 @@ public class CrosshairPainterScreen extends Screen {
         }
         ctx.drawBorder(gx - 1, gy - 1, gridPx + 2, gridPx + 2, 0xFF71717A);
 
-        // Правая панель: Палитра цветов
         int px = getPanelX();
         int py = getGridY();
         ctx.drawText(textRenderer, "Палитра цветов:", px, py + 2, 0xFFE4E4E7, true);
@@ -208,7 +201,6 @@ public class CrosshairPainterScreen extends Screen {
             ctx.drawBorder(sx, sy, 17, 17, selected ? 0xFFFFFFFF : 0xFF3F3F46);
         }
 
-        // Мини-превью 1:1 внизу слева под сеткой
         int prevX = gx;
         int prevY = gy + gridPx + 6;
         ctx.fill(prevX, prevY, prevX + 24, prevY + 24, 0xFF18181B);

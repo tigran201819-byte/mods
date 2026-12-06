@@ -28,6 +28,8 @@ public class ModConfig {
     public boolean armorHud = true;
     public boolean potionHud = true;
     public boolean combatHud = true;
+    public boolean betterNearHud = true;
+    public boolean waypointsEnabled = true;
     public boolean darkInventory = true;
     public boolean dynamicLights = true;
     public boolean fullbright = false;

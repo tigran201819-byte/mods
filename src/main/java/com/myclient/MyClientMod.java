@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.screen.GameMenuScreen;
@@ -17,6 +18,7 @@ import org.lwjgl.glfw.GLFW;
 public class MyClientMod implements ClientModInitializer {
     public static KeyBinding openMenuKey;
     public static KeyBinding openCrosshairKey;
+    public static KeyBinding waypointKey;
     public static KeyBinding zoomKey;
     public static KeyBinding fullbrightKey;
     public static KeyBinding dynLightKey;
@@ -26,12 +28,16 @@ public class MyClientMod implements ClientModInitializer {
     public void onInitializeClient() {
         ModConfig.load();
         CrosshairManager.loadImageCrosshair();
+        WaypointManager.load();
 
         openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.myclient.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "category.myclient"
         ));
         openCrosshairKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.myclient.crosshair", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, "category.myclient"
+        ));
+        waypointKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+            "key.myclient.waypoint", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, "category.myclient"
         ));
         zoomKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.myclient.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "category.myclient"
@@ -46,7 +52,13 @@ public class MyClientMod implements ClientModInitializer {
             "key.myclient.mods", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_M, "category.myclient"
         ));
 
-        HudRenderCallback.EVENT.register(HudRenderer::render);
+        WorldRenderEvents.LAST.register(WaypointRenderer::captureMatrices);
+
+        HudRenderCallback.EVENT.register((ctx, tickDelta) -> {
+            HudRenderer.render(ctx, tickDelta);
+            BetterNearHud.render(ctx, tickDelta);
+            WaypointRenderer.renderHud(ctx, tickDelta);
+        });
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof GameMenuScreen) {
@@ -76,7 +88,7 @@ public class MyClientMod implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.world == null) {
-                DynamicLightManager.reset();
+                DynamicLightHandler.reset();
                 ZoomManager.reset();
                 return;
             }
@@ -87,6 +99,10 @@ public class MyClientMod implements ClientModInitializer {
 
             while (openCrosshairKey.wasPressed()) {
                 client.setScreen(new CrosshairEditorScreen(client.currentScreen));
+            }
+
+            while (waypointKey.wasPressed()) {
+                client.setScreen(new WaypointAddScreen(client.currentScreen));
             }
 
             while (modsListKey.wasPressed()) {
@@ -107,7 +123,8 @@ public class MyClientMod implements ClientModInitializer {
                 client.player.setSprinting(true);
             }
 
-            DynamicLightManager.tick(client);
+            DynamicLightHandler.onClientTick(client);
+            WaypointManager.onClientTick(client);
         });
     }
 }

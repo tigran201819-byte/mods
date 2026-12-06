@@ -43,16 +43,19 @@ public class CrosshairEditorScreen extends Screen {
             refresh();
         }).dimensions(leftX, y + step, leftW, btnH).build());
 
-        // Кнопка рисовалки 16x16 и выбора фото с ПК в одной строке
         addDrawableChild(ButtonWidget.builder(Text.literal("✏ Рисовать 16×16"), b -> {
             if (client != null) client.setScreen(new CrosshairPainterScreen(this));
         }).dimensions(leftX, y + step * 2, leftW, btnH).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("📁 Выбрать фото с ПК"), b -> {
-            statusText = "Выбери картинку в открывшемся окне...";
-            CrosshairManager.openFilePickerAsync(
-                () -> {
-                    statusText = "Фото загружено: " + CrosshairManager.getActivePhotoLabel();
+        // Нативный проводник через LWJGL TinyFileDialogs (работает в headless Minecraft)
+        addDrawableChild(ButtonWidget.builder(Text.literal("📁 Выбрать прицел"), b -> {
+            statusText = "Выбери PNG/JPG в окне проводника...";
+            CrosshairFilePicker.openImageDialog(
+                file -> {
+                    boolean ok = CrosshairManager.importPhotoFromExternalFile(file.toPath());
+                    statusText = ok
+                        ? "Фото загружено: " + CrosshairManager.getActivePhotoLabel()
+                        : "Не удалось открыть файл";
                     clearAndInit();
                 },
                 () -> {
@@ -62,7 +65,6 @@ public class CrosshairEditorScreen extends Screen {
             );
         }).dimensions(leftX, y + step * 3, leftW, btnH).build());
 
-        // Переключатель сохранённых фото (< Фото >)
         addDrawableChild(ButtonWidget.builder(Text.literal("<"), b -> {
             CrosshairManager.cycleGalleryPhoto(-1);
             statusText = "Фото: " + CrosshairManager.getActivePhotoLabel();
@@ -84,7 +86,6 @@ public class CrosshairEditorScreen extends Screen {
             clearAndInit();
         }).dimensions(leftX + leftW - 22, y + step * 4, 22, btnH).build());
 
-        // Размер (- / +)
         addDrawableChild(ButtonWidget.builder(Text.literal("-"), b -> {
             c.crosshairSize = Math.max(0, c.crosshairSize - 1); refresh();
         }).dimensions(leftX, y + step * 5, 22, btnH).build());
@@ -95,7 +96,6 @@ public class CrosshairEditorScreen extends Screen {
             c.crosshairSize = Math.min(14, c.crosshairSize + 1); refresh();
         }).dimensions(leftX + leftW - 22, y + step * 5, 22, btnH).build());
 
-        // Толщина (- / +)
         addDrawableChild(ButtonWidget.builder(Text.literal("-"), b -> {
             c.crosshairThickness = Math.max(1, c.crosshairThickness - 1); refresh();
         }).dimensions(leftX, y + step * 6, 22, btnH).build());
@@ -106,7 +106,6 @@ public class CrosshairEditorScreen extends Screen {
             c.crosshairThickness = Math.min(5, c.crosshairThickness + 1); refresh();
         }).dimensions(leftX + leftW - 22, y + step * 6, 22, btnH).build());
 
-        // Зазор (- / +)
         addDrawableChild(ButtonWidget.builder(Text.literal("-"), b -> {
             c.crosshairGap = Math.max(0, c.crosshairGap - 1); refresh();
         }).dimensions(leftX, y + step * 7, 22, btnH).build());
@@ -132,7 +131,6 @@ public class CrosshairEditorScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("← Назад"), b -> close())
             .dimensions(leftX + leftW / 2 + 15, y + step * 9, leftW / 2 - 15, btnH).build());
 
-        // Справа под квадратом ПРЕДОСМОТР
         int boxSize = getPreviewSize();
         int boxX = getPreviewX(boxSize);
         int boxY = getPreviewY(boxSize);

@@ -3,7 +3,7 @@
   "id": "myclient",
   "version": "${version}",
   "name": "MyClient Utility",
-  "description": "Прицелы (редактор + рисовалка 16x16 + выбор фото в игре), CS FPS HUD, Jade, AppleSkin, HUD зелий/тотемов/стрел, No Fog, Low Fire, свет факела, Fullbright, чёрная тема только в инвентаре, плавный зум с колёсиком, бинды и Mod Menu.",
+  "description": "Прицелы (редактор + рисовалка 16x16 + выбор фото TinyFileDialogs), CS FPS HUD, Jade, AppleSkin, BetterNear, Waypoints на B + авто-метка смерти, подсветка зелий/яблок/тотемов, динамический свет факела, Fullbright, тёмный инвентарь, плавный зум и Mod Menu.",
   "environment": "client",
   "entrypoints": {
     "client": [
