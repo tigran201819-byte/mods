@@ -1,7 +1,6 @@
 package com.myclient.mixin;
 
-import com.myclient.DynamicLightManager;
-import com.myclient.ModConfig;
+import com.myclient.DynamicLightHandler;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.WorldRenderer;
@@ -19,11 +18,10 @@ public class DynamicLightMixin {
         at = @At("RETURN"),
         cancellable = true
     )
-    private static void onGetLightmap(BlockRenderView world, BlockState state, BlockPos pos, CallbackInfoReturnable<Integer> cir) {
-        if (ModConfig.INSTANCE.fullbright || !ModConfig.INSTANCE.dynamicLights || !DynamicLightManager.hasActiveLights) {
-            return;
-        }
-        int dynLight = DynamicLightManager.getDynamicLightAt(pos);
+    private static void onGetLightmapCoordinates(BlockRenderView world, BlockState state, BlockPos pos, CallbackInfoReturnable<Integer> cir) {
+        if (!DynamicLightHandler.isActive()) return;
+
+        int dynLight = DynamicLightHandler.getLightAt(pos);
         if (dynLight <= 0) return;
 
         int vanilla = cir.getReturnValue();
